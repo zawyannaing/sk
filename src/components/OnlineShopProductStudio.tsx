@@ -7,7 +7,7 @@ import {
   CheckCheck, Hand, Gem, Smartphone, Footprints,
   Palette, FileText, BadgePercent, Target, TrendingUp,
   Users, BarChart3, Megaphone, Type, Layout, Sliders,
-  Eye, ChevronDown, ChevronUp
+  Eye, ChevronDown, ChevronUp, PlusCircle
 } from 'lucide-react';
 import { SupabaseService } from '../utils/supabaseClient';
 import { StorageService } from '../utils/storageService';
@@ -21,7 +21,8 @@ export type ShopCategory =
   | 'bags_shoes'
   | 'gadgets'
   | 'vehicle'
-  | 'food';
+  | 'food'
+  | 'custom';
 
 export type CampaignGoalId =
   | 'messenger_sales'
@@ -42,25 +43,58 @@ export type TargetAudienceId =
 export type BudgetTierId = 'starter_5' | 'growth_15' | 'scale_30';
 
 export type OverlayLayoutType = 'bottom-bar' | 'top-header' | 'floating-card' | 'luxury-frame';
-export type MyanmarFontId = 'myanmar-modern' | 'myanmar-bold' | 'luxury-editorial';
+export type MyanmarFontId =
+  | 'myanmar-modern'
+  | 'myanmar-bold'
+  | 'myanmar-pyidaungsu'
+  | 'myanmar-tharlon'
+  | 'myanmar-walone'
+  | 'myanmar-masterpiece'
+  | 'luxury-editorial'
+  | 'custom';
 export type BadgePositionType = 'top-right' | 'top-left' | 'bottom-right';
 
 // Myanmar Unicode Safe Font Stacks
 const MYANMAR_FONT_STACKS: { id: MyanmarFontId; label: string; cssFont: string }[] = [
   {
     id: 'myanmar-modern',
-    label: 'Modern Unicode (Noto Sans)',
+    label: 'Modern Clean (Noto Sans Myanmar)',
     cssFont: '"Noto Sans Myanmar", "Padauk", "Pyidaungsu", "Myanmar Text", sans-serif'
   },
   {
     id: 'myanmar-bold',
-    label: 'Bold Display (Padauk Pro)',
+    label: 'Bold Commercial (Padauk Pro)',
     cssFont: '"Padauk", "Pyidaungsu", "Noto Sans Myanmar", "Myanmar Text", sans-serif'
+  },
+  {
+    id: 'myanmar-pyidaungsu',
+    label: 'Official Standard (Pyidaungsu Unicode)',
+    cssFont: '"Pyidaungsu", "Noto Sans Myanmar", "Padauk", sans-serif'
+  },
+  {
+    id: 'myanmar-tharlon',
+    label: 'Header Headline (Tharlon Display)',
+    cssFont: '"Tharlon", "Padauk", "Noto Sans Myanmar", sans-serif'
+  },
+  {
+    id: 'myanmar-walone',
+    label: 'Soft Rounded (Walone Unicode)',
+    cssFont: '"Walone", "Pyidaungsu", "Noto Sans Myanmar", sans-serif'
+  },
+  {
+    id: 'myanmar-masterpiece',
+    label: 'Masterpiece Uni Sans (Calligraphic)',
+    cssFont: '"Masterpiece Uni Sans", "Padauk", "Noto Sans Myanmar", sans-serif'
   },
   {
     id: 'luxury-editorial',
     label: 'VIP Editorial (Serif + Unicode)',
     cssFont: '"Playfair Display", "Noto Sans Myanmar", "Padauk", serif'
+  },
+  {
+    id: 'custom',
+    label: '✨ Custom Font Family (ကိုယ်တိုင်ထည့်မည်)',
+    cssFont: ''
   }
 ];
 
@@ -396,6 +430,78 @@ export const BACKDROP_OPTIONS: BackdropItem[] = [
     previewUrl: 'https://images.unsplash.com/photo-1544816155-12df9643f363?w=600&auto=format&fit=crop&q=80',
     promptCue: 'resting on textured raw Burmese golden teakwood table, warm golden hour sunbeams casting long soft shadows, blurred green tropical monstera foliage background'
   },
+  {
+    id: 'ruby-velvet-gold',
+    nameEn: 'Ruby Red Velvet & 24K Gold Filigree',
+    nameMm: 'ပတ္တမြားနီရောင် ကတ္တီပါနှင့် ရွှေသားစင်မြင့်',
+    category: 'product',
+    tag: 'VIP Luxury',
+    previewUrl: 'https://images.unsplash.com/photo-1579783902614-a3fb3927b675?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'resting on sumptuous deep ruby-red royal velvet podium with ornate 24K gold filigree borders, directional studio spotlight, ultra-prestigious luxury commercial'
+  },
+  {
+    id: 'floating-silk-petals',
+    nameEn: 'Floating Ivory Silk & Rose Petals',
+    nameMm: 'လေထဲလွင့်ဝဲနေသော ပိုးဖဲကြိုးနှင့် ပန်းပွင့်ဖတ်များ',
+    category: 'product',
+    tag: 'Ethereal / Beauty',
+    previewUrl: 'https://images.unsplash.com/photo-1518895949257-7621c3c786d7?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'surrounded by flowing weightless ivory silk chiffon fabric undulating in air, soft pink and white rose petals drifting gently, dreamy ethereal cosmetics studio'
+  },
+  {
+    id: 'bagan-terracotta',
+    nameEn: 'Bagan Ancient Terracotta Temple Altar',
+    nameMm: 'ပုဂံရှေးဟောင်း အုတ်စင်မြင့်နှင့် ဖယောင်းတိုင်အလင်း',
+    category: 'product',
+    tag: 'Myanmar Heritage',
+    previewUrl: 'https://images.unsplash.com/photo-1558862107-d49ef2a04d72?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'placed on ancient Pagan terracotta brick altar pedestal, soft warm flickering candlelight, golden temple glow in warm bokeh, rich authentic Burmese cultural heritage commercial'
+  },
+  {
+    id: 'desert-sand-dune',
+    nameEn: 'Minimalist Golden Sand Dune & Sunbeams',
+    nameMm: 'ရွှေရောင်သဲသောင်ပြင်နှင့် နေရောင်ခြည်',
+    category: 'product',
+    tag: 'Minimal Aesthetic',
+    previewUrl: 'https://images.unsplash.com/photo-1509316975850-ff9c5deb0cd9?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'set atop pristine undulating golden desert sand dunes, sharp low-angle golden hour sunlight casting graphic long shadows, exotic minimalist luxury commercial'
+  },
+  {
+    id: 'neon-cyber-acrylic',
+    nameEn: 'Cyberpunk Smoked Acrylic & Cyan Neon',
+    nameMm: 'ဆိုက်ဘာပန့် အလင်းတန်းနှင့် မှန်နက်စင်မြင့်',
+    category: 'product',
+    tag: 'Tech / Modern',
+    previewUrl: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'placed on illuminated smoked dark acrylic pedestal, vibrant electric cyan and magenta rim lighting streaks, sleek dark futuristic tech studio'
+  },
+  {
+    id: 'zen-stone-bamboo',
+    nameEn: 'Zen Basalt Stones, Bamboo & Water Mist',
+    nameMm: 'သဘာဝကျောက်နက်တုံးနှင့် ဝါးရွက်စိမ်း',
+    category: 'product',
+    tag: 'Organic Spa',
+    previewUrl: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'resting on smooth black volcanic basalt river stones, fresh green bamboo shoots and crystal morning dewdrops, serene natural organic spa atmosphere'
+  },
+  {
+    id: 'italian-travertine-arch',
+    nameEn: 'Italian Travertine Stone Arches',
+    nameMm: 'အီတလီစတိုင် ကျောက်နံရံမုခ်ဦးနှင့် သဘာဝအလင်း',
+    category: 'product',
+    tag: 'Quiet Luxury',
+    previewUrl: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'framed by minimalist Italian travertine stone arches, warm Mediterranean sunlight filtering through, clean architectural quiet luxury campaign'
+  },
+  {
+    id: 'frost-crystal-podium',
+    nameEn: 'Frozen Ice Block & Crisp Blue Mist',
+    nameMm: 'ရေခဲစင်မြင့်နှင့် အေးမြလန်းဆန်းသော အသွင်',
+    category: 'product',
+    tag: 'Cooling / Fresh',
+    previewUrl: 'https://images.unsplash.com/photo-1517260739337-6799d239ce96?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'elevated on a hand-carved crystalline frozen ice block pedestal, cold blue atmospheric mist curling at base, crisp polar freshness commercial'
+  },
 
   // ✋ 2. AI Hand-Held & In-Use Mode
   {
@@ -587,10 +693,14 @@ const SURROUNDING_PROPS = [
 const PROMO_BADGES = [
   { id: 'none', label: 'No Badge', bg: '#27272a', text: '' },
   { id: 'hot-sale', label: '🔥 HOT SALE', bg: '#e11d48', text: '🔥 HOT SALE' },
+  { id: 'flash-sale', label: '⚡ FLASH SALE', bg: '#f59e0b', text: '⚡ FLASH SALE' },
   { id: 'discount-50', label: '🎉 50% OFF', bg: '#d97706', text: '🎉 50% OFF' },
+  { id: 'best-seller', label: '⭐ BEST SELLER', bg: '#4f46e5', text: '⭐ BEST SELLER' },
   { id: 'new-arrival', label: '✨ အသစ်ရောက်ရှိ', bg: '#0d9488', text: '✨ အသစ်ရောက်ရှိ' },
   { id: 'instock', label: '✅ INSTOCK အသင့်ရှိ', bg: '#059669', text: '✅ INSTOCK အသင့်ရှိ' },
   { id: 'free-deli', label: '🚚 ပို့ခအခမဲ့', bg: '#2563eb', text: '🚚 ပို့ခအခမဲ့' },
+  { id: 'vip-exclusive', label: '👑 VIP EXCLUSIVE', bg: '#9333ea', text: '👑 VIP EXCLUSIVE' },
+  { id: 'original-100', label: '💯 100% ORIGINAL', bg: '#10b981', text: '💯 100% ORIGINAL' },
   { id: 'bogo', label: '🎁 ၁ ဝယ် ၁ လက်ဆောင်', bg: '#7c3aed', text: '🎁 ၁ ဝယ် ၁ လက်ဆောင်' }
 ];
 
@@ -662,14 +772,18 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   // Left Control Deck 4-Step Tabs
   const [deckStep, setDeckStep] = useState<'asset' | 'intention' | 'stage' | 'poster'>('asset');
 
-  // Niche Category selection
+  // Niche Category & Custom Input
   const [activeTab, setActiveTab] = useState<ShopCategory>('product');
+  const [customCategoryInput, setCustomCategoryInput] = useState<string>('');
 
-  // Product asset state
-  const [productPhoto, setProductPhoto] = useState<string | null>(DEMO_PRODUCTS[0].url);
-  const [productPhotoName, setProductPhotoName] = useState<string>(DEMO_PRODUCTS[0].name);
+  // Product asset state (Demo section removed per user request)
+  const [productPhoto, setProductPhoto] = useState<string | null>(null);
+  const [productPhotoName, setProductPhotoName] = useState<string>('');
   const [selectedBackdrop, setSelectedBackdrop] = useState<BackdropItem>(BACKDROP_OPTIONS[0]);
   const [selectedModel, setSelectedModel] = useState(FASHION_MODELS[0]);
+
+  // Dedicated Studio View: Only transition to 'results' after clicking Generate
+  const [activeStudioView, setActiveStudioView] = useState<'editor' | 'results'>('editor');
 
   // Step 2: User's Campaign Goal, Target Audience, Budget & Custom Intention
   const [campaignGoal, setCampaignGoal] = useState<CampaignGoalId>('messenger_sales');
@@ -692,7 +806,7 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   const [lightingStyle] = useState<'softbox' | 'dramatic' | 'sunlight' | 'neon'>('softbox');
   const [shootPackMode, setShootPackMode] = useState<'single' | 'album4'>('single');
 
-  // Step 4: Interactive Myanmar Unicode Composition Canvas & Overlay Controls
+  // Step 4: Interactive Myanmar Unicode Composition Canvas & Custom Font
   const [enableAdOverlay, setEnableAdOverlay] = useState<boolean>(true);
   const [showAdvancedOverlaySettings, setShowAdvancedOverlaySettings] = useState<boolean>(false);
   const [mobileView, setMobileView] = useState<'controls' | 'preview'>('controls');
@@ -702,6 +816,13 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   const [posterOldPrice, setPosterOldPrice] = useState<string>('၅၈,၀၀၀ ကျပ်');
   const [posterBadgeId, setPosterBadgeId] = useState<string>('hot-sale');
   const [posterShopFooter, setPosterShopFooter] = useState<string>('Show Beauty Myanmar • 09-799888777 (COD ရသည်)');
+
+  // Expanded Stage 4 Customizations: Custom Font, Glow, Watermark & Currency
+  const [customFontFamily, setCustomFontFamily] = useState<string>('');
+  const [textGlowStyle, setTextGlowStyle] = useState<'soft' | 'glow' | 'outline' | 'flat'>('soft');
+  const [currencySymbol, setCurrencySymbol] = useState<string>('ကျပ်');
+  const [showWatermark, setShowWatermark] = useState<boolean>(true);
+  const [watermarkText, setWatermarkText] = useState<string>('✅ 100% Original Brand Guarantee • COD ရသည်');
 
   // Interactive Overlay Customization State
   const [overlayLayout, setOverlayLayout] = useState<OverlayLayoutType>('bottom-bar');
@@ -749,6 +870,10 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   const currentAudienceObj = TARGET_AUDIENCES.find(a => a.id === targetAudience) || TARGET_AUDIENCES[0];
   const currentBudgetObj = BUDGET_TIERS.find(b => b.id === budgetTier) || BUDGET_TIERS[1];
   const currentFontObj = MYANMAR_FONT_STACKS.find(f => f.id === myanmarFontId) || MYANMAR_FONT_STACKS[0];
+  const effectiveFontCss =
+    myanmarFontId === 'custom' && customFontFamily.trim()
+      ? `"${customFontFamily.trim()}", "Noto Sans Myanmar", "Padauk", sans-serif`
+      : currentFontObj.cssFont;
 
   // Sync user credits
   useEffect(() => {
@@ -761,7 +886,10 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   }, []);
 
   // Filter backdrops based on mode
-  const currentBackdrops = BACKDROP_OPTIONS.filter(b => b.category === activeTab);
+  const currentBackdrops =
+    activeTab === 'custom'
+      ? BACKDROP_OPTIONS
+      : BACKDROP_OPTIONS.filter(b => b.category === activeTab);
 
   useEffect(() => {
     const matched = BACKDROP_OPTIONS.find(b => b.category === activeTab);
@@ -887,6 +1015,7 @@ Showcase the exact physical item from Image #1 as the central hero subject.
     setErrorNotice(null);
     setSuccessNotice(null);
     setIsGenerating(true);
+    setActiveStudioView('results');
     setMobileView('preview');
     setOutputTab('poster');
     setActivePipelineStep(1);
@@ -925,7 +1054,7 @@ Showcase the exact physical item from Image #1 as the central hero subject.
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           product_name: posterHeadline || productPhotoName,
-          category: activeTab,
+          category: customCategoryInput.trim() || activeTab,
           price: posterPrice,
           old_price: posterOldPrice,
           promo_badge: activeBadge.text,
@@ -990,7 +1119,7 @@ Showcase the exact physical item from Image #1 as the central hero subject.
             body: JSON.stringify({
               image_url: productPhoto,
               product_name: posterHeadline || productPhotoName,
-              category: activeTab,
+              category: customCategoryInput.trim() || activeTab,
               stage_id: selectedBackdrop.id,
               stage_prompt: selectedBackdrop.promptCue,
               campaign_goal: currentGoalObj.visualPromptCue,
@@ -1140,8 +1269,44 @@ Showcase the exact physical item from Image #1 as the central hero subject.
       ctx.drawImage(img, 0, 0, w, h);
 
       const scaleMult = textScale / 100;
-      const fontStack = currentFontObj.cssFont;
+      const fontStack = effectiveFontCss;
       const alpha = Math.max(0.2, Math.min(0.98, scrimOpacity / 100));
+
+      // Brand Watermark Pill if enabled
+      if (showWatermark && watermarkText.trim()) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(7,9,15,0.75)';
+        const wmFont = `600 ${Math.round(w * 0.024 * scaleMult)}px ${fontStack}`;
+        ctx.font = wmFont;
+        const textMetrics = ctx.measureText(watermarkText.trim());
+        const pillW = textMetrics.width + Math.round(w * 0.04);
+        const pillH = Math.round(h * 0.038 * scaleMult);
+        const pillX = Math.round(w * 0.045);
+        const pillY = Math.round(w * 0.045);
+        ctx.beginPath();
+        ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+        ctx.fillStyle = '#f4f4f5';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(watermarkText.trim(), pillX + Math.round(w * 0.02), pillY + pillH / 2);
+        ctx.restore();
+      }
+
+      // Apply Text Glow / Shadow setting
+      if (textGlowStyle === 'glow') {
+        ctx.shadowColor = overlayAccentColor;
+        ctx.shadowBlur = Math.round(w * 0.025);
+      } else if (textGlowStyle === 'soft') {
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = Math.round(w * 0.015);
+      } else if (textGlowStyle === 'outline') {
+        ctx.shadowColor = 'rgba(0,0,0,0.95)';
+        ctx.shadowBlur = Math.round(w * 0.008);
+      }
 
       // 2. Luxury Frame Border if selected
       if (overlayLayout === 'luxury-frame') {
@@ -1357,6 +1522,43 @@ ${currentGoalObj.conversionTipMm}`;
     setTimeout(() => setCopiedStrategy(false), 3000);
   };
 
+  // 1-Click AI Smart Auto-Suggestion for Title, Price and Badges
+  const handleApplyAiSmartPreset = () => {
+    const cat = (customCategoryInput.trim() || activeTab).toLowerCase();
+    if (cat.includes('jewel') || cat.includes('ကျောက်') || cat.includes('ရွှေ')) {
+      setPosterHeadline('Mogok Natural Ruby & 24K Gold Ring');
+      setPosterPrice('၈၅၀,၀၀၀ ကျပ်');
+      setPosterOldPrice('၉၈၀,၀၀၀ ကျပ်');
+      setPosterBadgeId('hot-sale');
+      setPosterShopFooter('Royal Gems Mandalay • 09-799888777 (စစ်ဆေးပြီး အာမခံကတ်ပါ)');
+    } else if (cat.includes('fash') || cat.includes('ဖက်ရှင်') || cat.includes('ဝတ်')) {
+      setPosterHeadline('Royal Silk Luxury Collection Dress');
+      setPosterPrice('၆၅,၀၀၀ ကျပ်');
+      setPosterOldPrice('၈၅,၀၀၀ ကျပ်');
+      setPosterBadgeId('discount-50');
+      setPosterShopFooter('Boutique Fashion Yangon • 09-799888777 (အိမ်အရောက် COD)');
+    } else if (cat.includes('food') || cat.includes('စားသောက်') || cat.includes('ကော်ဖီ')) {
+      setPosterHeadline('Artisanal Arabica Coffee Beans & Drip');
+      setPosterPrice('၁၈,၅၀၀ ကျပ်');
+      setPosterOldPrice('၂၄,၀၀၀ ကျပ်');
+      setPosterBadgeId('instock');
+      setPosterShopFooter('Highlands Cafe Pyin Oo Lwin • 09-799888777 (ပို့ခအခမဲ့)');
+    } else if (cat.includes('gadget') || cat.includes('phone') || cat.includes('ဖုန်း') || cat.includes('it')) {
+      setPosterHeadline('Pro ANC Wireless Bluetooth Earbuds');
+      setPosterPrice('၁၂၅,၀၀၀ ကျပ်');
+      setPosterOldPrice('၁၅၀,၀၀၀ ကျပ်');
+      setPosterBadgeId('hot-sale');
+      setPosterShopFooter('Tech Zone Myanmar • 09-799888777 (၁ နှစ် အာမခံ)');
+    } else {
+      setPosterHeadline('Aura Gluta Pearl Brightening Serum');
+      setPosterPrice('၃၈,၀၀၀ ကျပ်');
+      setPosterOldPrice('၄၈,၀၀၀ ကျပ်');
+      setPosterBadgeId('hot-sale');
+      setPosterShopFooter('Show Beauty Myanmar • 09-799888777 (CB မှ တိုက်ရိုက်မှာနိုင်သည်)');
+    }
+    setSuccessNotice('🪄 AI Smart Preset ဖြင့် ခေါင်းစဉ်၊ ဈေးနှုန်းနှင့် တံဆိပ် အလိုအလျောက် ဖြည့်သွင်းပေးလိုက်ပါပြီ!');
+  };
+
   // Render Reusable Native Myanmar Unicode Overlay Layer
   const renderMyanmarUnicodeOverlay = () => {
     if (!enableAdOverlay) return null;
@@ -1367,9 +1569,18 @@ ${currentGoalObj.conversionTipMm}`;
         ? 'bottom-32 right-3.5'
         : 'top-3.5 right-3.5';
 
+    const textShadowStyle =
+      textGlowStyle === 'glow'
+        ? `0 0 16px ${overlayAccentColor}, 0 0 32px ${overlayAccentColor}88`
+        : textGlowStyle === 'outline'
+        ? '0 0 2px #000, 0 0 5px #000, 0 2px 10px rgba(0,0,0,0.95)'
+        : textGlowStyle === 'flat'
+        ? 'none'
+        : '0 2px 8px rgba(0,0,0,0.85)';
+
     return (
       <div
-        style={{ fontFamily: currentFontObj.cssFont }}
+        style={{ fontFamily: effectiveFontCss }}
         className="absolute inset-0 pointer-events-none select-none overflow-hidden"
       >
         {/* Luxury Border Frame */}
@@ -1378,6 +1589,13 @@ ${currentGoalObj.conversionTipMm}`;
             style={{ borderColor: overlayAccentColor }}
             className="absolute inset-3.5 rounded-xl border-2 opacity-80"
           />
+        )}
+
+        {/* Brand Trust Watermark Pill */}
+        {showWatermark && watermarkText.trim() && (
+          <div className="absolute top-3.5 left-3.5 px-2.5 py-1 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-[10px] text-zinc-100 font-medium tracking-wide shadow-lg">
+            {watermarkText.trim()}
+          </div>
         )}
 
         {/* Promo Badge Pill */}
@@ -1400,7 +1618,10 @@ ${currentGoalObj.conversionTipMm}`;
             className="absolute top-0 inset-x-0 p-3.5 backdrop-blur-md border-b border-white/10"
           >
             <h4
-              style={{ fontSize: `${Math.round(16 * (textScale / 100))}px` }}
+              style={{
+                fontSize: `${Math.round(16 * (textScale / 100))}px`,
+                textShadow: textShadowStyle
+              }}
               className="font-extrabold text-white leading-relaxed"
             >
               {posterHeadline}
@@ -1426,7 +1647,10 @@ ${currentGoalObj.conversionTipMm}`;
         >
           {overlayLayout !== 'top-header' && posterHeadline && (
             <h4
-              style={{ fontSize: `${Math.round(17 * (textScale / 100))}px` }}
+              style={{
+                fontSize: `${Math.round(17 * (textScale / 100))}px`,
+                textShadow: textShadowStyle
+              }}
               className="font-extrabold text-white leading-relaxed drop-shadow"
             >
               {posterHeadline}
@@ -1438,7 +1662,8 @@ ${currentGoalObj.conversionTipMm}`;
               <span
                 style={{
                   color: overlayAccentColor,
-                  fontSize: `${Math.round(22 * (textScale / 100))}px`
+                  fontSize: `${Math.round(22 * (textScale / 100))}px`,
+                  textShadow: textShadowStyle
                 }}
                 className="font-black leading-relaxed drop-shadow"
               >
@@ -1556,14 +1781,17 @@ ${currentGoalObj.conversionTipMm}`;
         </div>
       </header>
 
-      {/* ========== MOBILE DUAL-VIEW SEGMENTED SWITCHER (< lg) ========== */}
-      <div className="lg:hidden sticky top-[53px] z-30 bg-[#0a0b10]/95 backdrop-blur-md px-3 py-2 border-b border-zinc-800 flex items-center justify-center">
+      {/* ========== DUAL-VIEW SEGMENTED SWITCHER (Mobile & Quick Toggle) ========== */}
+      <div className="sticky top-[53px] z-30 bg-[#0a0b10]/95 backdrop-blur-md px-3 py-2 border-b border-zinc-800 flex items-center justify-center">
         <div className="grid grid-cols-2 gap-1 bg-black/60 p-1 rounded-xl border border-zinc-800 w-full max-w-md shadow-lg">
           <button
             type="button"
-            onClick={() => setMobileView('controls')}
+            onClick={() => {
+              setActiveStudioView('editor');
+              setMobileView('controls');
+            }}
             className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              mobileView === 'controls'
+              activeStudioView === 'editor'
                 ? 'bg-teal-500 text-slate-950 shadow-md'
                 : 'text-zinc-400 hover:text-white'
             }`}
@@ -1573,9 +1801,12 @@ ${currentGoalObj.conversionTipMm}`;
           </button>
           <button
             type="button"
-            onClick={() => setMobileView('preview')}
+            onClick={() => {
+              setActiveStudioView('results');
+              setMobileView('preview');
+            }}
             className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
-              mobileView === 'preview'
+              activeStudioView === 'results'
                 ? 'bg-teal-500 text-slate-950 shadow-md'
                 : 'text-zinc-400 hover:text-white'
             }`}
@@ -1592,10 +1823,10 @@ ${currentGoalObj.conversionTipMm}`;
         </div>
       </div>
 
-      {/* ========== TWO-COLUMN RESPONSIVE STUDIO WORKSPACE ========== */}
+      {/* ========== MAIN STUDIO WORKSPACE (EDITOR vs DEDICATED RESULTS) ========== */}
       <main className="relative z-10 flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 py-4 lg:py-6">
         {errorNotice && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-200 text-xs sm:text-sm flex items-center justify-between shadow-lg">
+          <div className="mb-4 p-3 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-200 text-xs sm:text-sm flex items-center justify-between shadow-lg max-w-4xl mx-auto">
             <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{errorNotice}</span>
@@ -1604,7 +1835,7 @@ ${currentGoalObj.conversionTipMm}`;
           </div>
         )}
         {successNotice && (
-          <div className="mb-4 p-3 rounded-xl bg-teal-950/70 border border-teal-800 text-teal-200 text-xs sm:text-sm flex items-center justify-between shadow-lg">
+          <div className="mb-4 p-3 rounded-xl bg-teal-950/70 border border-teal-800 text-teal-200 text-xs sm:text-sm flex items-center justify-between shadow-lg max-w-4xl mx-auto">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 shrink-0 text-teal-400" />
               <span>{successNotice}</span>
@@ -1613,11 +1844,39 @@ ${currentGoalObj.conversionTipMm}`;
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
-          {/* ========================================================= */}
-          {/* LEFT COLUMN: 4-STEP SELLER & STRATEGY DECK (5 Cols)       */}
-          {/* ========================================================= */}
-          <div className={`space-y-4 lg:col-span-5 ${mobileView === 'controls' ? 'block' : 'hidden lg:block'}`}>
+        {activeStudioView === 'editor' ? (
+          /* ========================================================= */
+          /* VIEW 1: CLEAN 4-STEP CREATOR STUDIO WORKBENCH              */
+          /* ========================================================= */
+          <div className="max-w-4xl mx-auto space-y-4">
+            {generatedImage && (
+              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-teal-500/15 via-emerald-500/10 to-transparent border border-teal-500/40 flex flex-wrap items-center justify-between gap-3 shadow-lg">
+                <div className="flex items-center gap-2.5">
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                  <div>
+                    <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <span>🎨 ကြော်ငြာ Poster နှင့် Burmese Copy ရရှိထားပါသည်</span>
+                      <span className="px-2 py-0.5 rounded-full bg-teal-400/20 text-teal-300 text-[10px] font-mono font-bold">Ready</span>
+                    </h4>
+                    <p className="font-myanmar text-[11px] text-zinc-400 mt-0.5">
+                      ထုတ်လုပ်ပြီးသော ကြော်ငြာ Poster နှင့် Content (၄) မျိုးကို သီးသန့်ကြည့်ရှုနိုင်ပါသည်
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveStudioView('results');
+                    setMobileView('preview');
+                  }}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-md hover:shadow-teal-500/25 transition-all cursor-pointer"
+                >
+                  <Eye className="w-4 h-4" />
+                  <span>ရလဒ် သီးသန့်ကြည့်မည် (View Results) →</span>
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-4 gap-1 bg-[#0f1118] p-1.5 rounded-2xl border border-zinc-800 shadow-lg">
               {[
                 { id: 'asset', step: '1', title: 'Product', sub: 'ပစ္စည်းပုံ' },
@@ -2048,6 +2307,16 @@ ${currentGoalObj.conversionTipMm}`;
                   </button>
                 </div>
 
+                {/* 1-Click AI Auto-Preset Button */}
+                <button
+                  type="button"
+                  onClick={handleApplyAiSmartPreset}
+                  className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500/20 via-teal-500/20 to-purple-500/20 hover:from-amber-500/30 hover:to-teal-500/30 border border-amber-500/40 text-amber-300 text-xs font-bold flex items-center justify-center gap-2 cursor-pointer transition-all shadow-sm active:scale-98"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+                  <span>🪄 AI Smart Auto-Fill (ခေါင်းစဉ်၊ ဈေးနှုန်းနှင့် တံဆိပ် အလိုအလျောက်ဖြည့်မည်)</span>
+                </button>
+
                 {/* Text Fields (Supports Burmese & English Unicode) */}
                 <div className="space-y-2.5">
                   <div>
@@ -2125,7 +2394,7 @@ ${currentGoalObj.conversionTipMm}`;
                   >
                     <div className="flex items-center gap-1.5">
                       <Sliders className="w-3.5 h-3.5 text-teal-400" />
-                      <span>Advanced Style & Layout (Font, Sliders, Frame)</span>
+                      <span>Advanced Typography & Custom Font (အသေးစိတ်ပြင်ဆင်ရန်)</span>
                     </div>
                     {showAdvancedOverlaySettings ? (
                       <ChevronUp className="w-4 h-4 text-zinc-400" />
@@ -2169,6 +2438,75 @@ ${currentGoalObj.conversionTipMm}`;
                             ))}
                           </select>
                         </div>
+                      </div>
+
+                      {/* Custom Font Family Input */}
+                      {myanmarFontId === 'custom' && (
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-amber-300 flex items-center gap-1 mb-1">
+                            <span>Custom Font Family Name (e.g. Masterpiece, Walone, Fugaz One):</span>
+                          </label>
+                          <input
+                            type="text"
+                            value={customFontFamily}
+                            onChange={e => setCustomFontFamily(e.target.value)}
+                            placeholder="e.g. Masterpiece Uni Sans, Pyidaungsu, Montserrat"
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-amber-500/50 text-xs text-white placeholder-zinc-500"
+                          />
+                        </div>
+                      )}
+
+                      {/* Text Glow & Shadow Styling */}
+                      <div>
+                        <span className="text-[10px] font-bold uppercase text-zinc-400 block mb-1">Text Shadow & Glow:</span>
+                        <div className="grid grid-cols-4 gap-1">
+                          {[
+                            { id: 'soft', label: 'Soft Shadow' },
+                            { id: 'glow', label: 'Neon Glow' },
+                            { id: 'outline', label: 'Outline' },
+                            { id: 'flat', label: 'Flat' }
+                          ].map(g => (
+                            <button
+                              key={g.id}
+                              type="button"
+                              onClick={() => setTextGlowStyle(g.id as any)}
+                              className={`py-1 rounded text-[10px] font-bold cursor-pointer border ${
+                                textGlowStyle === g.id
+                                  ? 'bg-teal-500/20 border-teal-400 text-teal-300'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              {g.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Brand Watermark / Trust Stamp */}
+                      <div className="p-2.5 rounded-xl bg-black/40 border border-zinc-800 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold text-zinc-300">Shop Brand Watermark:</span>
+                          <button
+                            type="button"
+                            onClick={() => setShowWatermark(!showWatermark)}
+                            className={`px-2 py-0.5 rounded text-[9px] font-bold cursor-pointer border ${
+                              showWatermark
+                                ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                                : 'bg-zinc-900 border-zinc-700 text-zinc-500'
+                            }`}
+                          >
+                            {showWatermark ? 'Watermark: ON' : 'Watermark: OFF'}
+                          </button>
+                        </div>
+                        {showWatermark && (
+                          <input
+                            type="text"
+                            value={watermarkText}
+                            onChange={e => setWatermarkText(e.target.value)}
+                            placeholder="e.g. ✅ 100% Original Brand Guarantee • COD ရသည်"
+                            className="w-full px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-[11px] text-white"
+                          />
+                        )}
                       </div>
 
                       {/* Accent Color & Badge Corner */}
@@ -2352,21 +2690,41 @@ ${currentGoalObj.conversionTipMm}`;
               </button>
             </div>
           </div>
+        ) : (
+          /* ========================================================= */
+          /* VIEW 2: DEDICATED RESULTS & LAUNCH BLUEPRINT SECTION      */
+          /* ========================================================= */
+          <div className="max-w-5xl mx-auto space-y-4">
+            {/* Dedicated Results Top Navigation Header */}
+            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-3 sm:p-4 shadow-xl flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveStudioView('editor');
+                    setMobileView('controls');
+                  }}
+                  className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-teal-300 hover:text-white border border-zinc-700/80 flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>← Studio Setup (အချက်အလက် ပြင်ဆင်မည်)</span>
+                </button>
 
-          {/* ========================================================= */}
-          {/* RIGHT COLUMN: CANVAS + CONTENT + BOOST STRATEGY (7 Cols)  */}
-          {/* ========================================================= */}
-          <div className={`space-y-4 lg:col-span-7 ${mobileView === 'preview' ? 'block' : 'hidden lg:block'}`}>
-            {/* Top Output Segmented Bar */}
-            <div className="flex items-center justify-between gap-2 bg-[#0f1118] p-1.5 rounded-2xl border border-zinc-800 shadow-lg">
-              <div className="grid grid-cols-3 gap-1 w-full sm:w-auto">
+                <div className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800 text-xs text-zinc-300">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                  <span className="font-myanmar truncate max-w-[220px]">{posterHeadline || productPhotoName || 'Product Ad Campaign'}</span>
+                </div>
+              </div>
+
+              {/* Segmented output tabs */}
+              <div className="grid grid-cols-3 gap-1 bg-black/60 p-1 rounded-xl border border-zinc-800 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => setOutputTab('poster')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                     outputTab === 'poster'
                       ? 'bg-teal-500 text-slate-950 shadow-sm'
-                      : 'bg-zinc-900/60 text-zinc-400 hover:text-white'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <ShoppingBag className="w-3.5 h-3.5" />
@@ -2375,10 +2733,10 @@ ${currentGoalObj.conversionTipMm}`;
                 <button
                   type="button"
                   onClick={() => setOutputTab('content')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                     outputTab === 'content'
                       ? 'bg-teal-500 text-slate-950 shadow-sm'
-                      : 'bg-zinc-900/60 text-zinc-400 hover:text-white'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <FileText className="w-3.5 h-3.5" />
@@ -2387,10 +2745,10 @@ ${currentGoalObj.conversionTipMm}`;
                 <button
                   type="button"
                   onClick={() => setOutputTab('strategy')}
-                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                     outputTab === 'strategy'
                       ? 'bg-amber-500 text-slate-950 shadow-sm'
-                      : 'bg-zinc-900/60 text-zinc-400 hover:text-white'
+                      : 'text-zinc-400 hover:text-white'
                   }`}
                 >
                   <Megaphone className="w-3.5 h-3.5" />
@@ -2398,16 +2756,46 @@ ${currentGoalObj.conversionTipMm}`;
                 </button>
               </div>
 
-              {/* Mobile button to switch back to Controls */}
+              {/* Regenerate Action */}
               <button
                 type="button"
-                onClick={() => setMobileView('controls')}
-                className="lg:hidden px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-zinc-900 hover:bg-zinc-800 text-teal-300 border border-zinc-800 flex items-center gap-1 shrink-0 cursor-pointer"
+                onClick={handleGenerateShoot}
+                disabled={isGenerating || !productPhoto}
+                className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-400 hover:to-emerald-400 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-md transition-all cursor-pointer disabled:opacity-50"
               >
-                <Sliders className="w-3 h-3" />
-                <span>Setup ပြင်မည်</span>
+                {isGenerating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>နောက်တစ်ကြိမ် ထုတ်မည်</span>
               </button>
             </div>
+
+            {/* If Generating: Progress banner */}
+            {isGenerating && (
+              <div className="bg-[#0f1118] border border-teal-500/40 rounded-2xl p-4 shadow-xl space-y-3">
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-teal-400" />
+                    <span className="font-bold text-white">{generationStep}</span>
+                  </div>
+                  <span className="font-mono font-bold text-teal-300">{generationProgress}%</span>
+                </div>
+                <div className="w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-gradient-to-r from-teal-400 to-emerald-400 h-2 rounded-full transition-all duration-300"
+                    style={{ width: `${generationProgress}%` }}
+                  />
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[10px] text-zinc-400 font-myanmar">
+                  <span className={activePipelineStep >= 1 ? 'text-teal-300 font-bold' : ''}>1. Background & Label Lock</span>
+                  <span className={activePipelineStep >= 2 ? 'text-teal-300 font-bold' : ''}>2. Flux.1 Dev Lighting</span>
+                  <span className={activePipelineStep >= 3 ? 'text-teal-300 font-bold' : ''}>3. OpenRouter 4x Copy</span>
+                  <span className={activePipelineStep >= 4 ? 'text-teal-300 font-bold' : ''}>4. Unicode Overlay Synthesis</span>
+                </div>
+              </div>
+            )}
 
             {/* TAB 1: MYANMAR UNICODE COMPOSITION CANVAS */}
             {outputTab === 'poster' && (
@@ -2904,7 +3292,7 @@ ${currentGoalObj.conversionTipMm}`;
               </div>
             )}
           </div>
-        </div>
+        )}
       </main>
     </div>
   );
