@@ -489,7 +489,7 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
               <div className="pt-2 sm:pt-4 mt-auto">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">Trending Packs:</p>
                 <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-                  {['👔 LinkedIn Blazer', '🎓 Graduation', '👰 Wedding', '🇲🇲 Royal', '✈️ Paris/Swiss'].map((m) => (
+                  {['👔 LinkedIn', '📰 Forbes/Vogue', '🎓 Convocation', '👰 Wedding', '🇲🇲 Royal', '✈️ Travel', '🧙‍♂️ Sci-Fi'].map((m) => (
                     <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-purple-950/40 text-purple-200 font-medium border border-purple-500/20">
                       {m}
                     </span>
@@ -524,14 +524,14 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
                   Online Shop၊ အထည်ရောင်းသူနှင့် Brand များအတွက် Commercial Ads
                 </p>
                 <p className="text-slate-400 text-xs sm:text-[13px] leading-relaxed mb-3 sm:mb-6 font-normal">
-                  Turn plain product shots into commercial advertising masterworks. Fashion lookbooks on live models, Carrara marble & gold podiums, water splashes, and automotive showrooms.
+                  Turn plain product shots into commercial advertising masterworks. Fashion lookbooks on live models, Carrara marble & gold podiums, water splashes, automotive showrooms, and gourmet food styling.
                 </p>
               </div>
               {/* Tag Footer Area */}
               <div className="pt-2 sm:pt-4 mt-auto">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">E-Commerce Categories:</p>
                 <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-                  {['👗 Fashion Models', '🏛️ Marble Podium', '💧 Water Splash', '🚗 Car Showroom'].map((m) => (
+                  {['👗 Fashion Models', '🏛️ Marble & Water', '🚗 Car Showroom', '🍔 Food & Drink', '📢 Auto Ad Copy'].map((m) => (
                     <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-teal-950/40 text-teal-200 font-medium border border-teal-500/20">
                       {m}
                     </span>

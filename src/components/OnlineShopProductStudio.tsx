@@ -1,236 +1,241 @@
 import React, { useState, useRef, useEffect } from 'react';
 import {
-  Sparkles, ShoppingBag, ArrowLeft, Upload, Check, Download, Share2,
-  Sliders, Shield, Layers, Camera, Store, Tag, CheckCircle2, AlertCircle,
-  Loader2, RefreshCw, Eye, Maximize2, Palette, Sun, Flame, Box, Zap
+  ShoppingBag, Camera, ArrowLeft, Upload, Check, Download, Share2, 
+  RefreshCw, Eye, EyeOff, Sliders, Shield, Award, Sparkles, Layers,
+  ChevronRight, Copy, CheckCircle2, AlertCircle, Loader2, Maximize2,
+  Tag, Compass, Zap, Flame, Utensils, Car, Shirt, Package, Wand2,
+  CheckCheck, Sun, Moon, MoveHorizontal, Grid3X3
 } from 'lucide-react';
 import { SupabaseService } from '../utils/supabaseClient';
 import { StorageService } from '../utils/storageService';
+import type { MainSectionType } from './MainPortalHub';
 
-// Demo products for instant seller testing
+// -------------------------------------------------------------
+// Quick Demo Product Assets for 1-Click Testing
+// -------------------------------------------------------------
 const DEMO_PRODUCTS = [
   {
     id: 'demo-perfume',
-    name: 'Luxury Perfume Bottle',
-    category: 'product',
+    name: 'French Floral Perfume',
+    mode: 'product' as const,
     url: 'https://images.unsplash.com/photo-1541643600914-78b084683601?w=600&auto=format&fit=crop&q=80',
-    type: 'cosmetic'
+    type: 'Cosmetics / Fragrance'
   },
   {
-    id: 'demo-sneaker',
-    name: 'Modern Street Sneaker',
+    id: 'demo-silk-dress',
+    name: 'Myanmar Silk Attire',
+    mode: 'fashion' as const,
+    url: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=600&auto=format&fit=crop&q=80',
+    type: 'Apparel / Garment'
+  },
+  {
+    id: 'demo-sports-car',
+    name: 'Red Modern Sports Car',
+    mode: 'vehicle' as const,
+    url: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
+    type: 'Automotive / Vehicle'
+  },
+  {
+    id: 'demo-iced-coffee',
+    name: 'Artisanal Iced Matcha',
+    mode: 'food' as const,
+    url: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?w=600&auto=format&fit=crop&q=80',
+    type: 'Food & Beverage'
+  }
+];
+
+// -------------------------------------------------------------
+// Backdrops & Podium Options per Mode
+// -------------------------------------------------------------
+export interface BackdropItem {
+  id: string;
+  nameEn: string;
+  nameMm: string;
+  category: 'product' | 'fashion' | 'vehicle' | 'food';
+  tag: string;
+  previewUrl: string;
+  promptCue: string;
+}
+
+export const BACKDROP_OPTIONS: BackdropItem[] = [
+  // 🧴 1. Product Podiums
+  {
+    id: 'carrara-marble',
+    nameEn: 'Carrara White Marble Podium',
+    nameMm: 'စကျင်ကျောက်ဖြူ စင်မြင့်',
     category: 'product',
-    url: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=600&auto=format&fit=crop&q=80',
-    type: 'footwear'
+    tag: 'Luxury',
+    previewUrl: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'placed gracefully on pristine geometric Carrara white marble slab podium, soft directional daylight, delicate organic botanical leaf shadows in background, ultra-clean high-end luxury cosmetics commercial'
   },
   {
-    id: 'demo-dress',
-    name: 'Floral Silk Dress',
+    id: 'water-splash',
+    nameEn: 'Crystal Water Splash & Ripples',
+    nameMm: 'ကြည်လင်သော ရေလှိုင်းအသွင်',
+    category: 'product',
+    tag: 'Fresh / Summer',
+    previewUrl: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'emerging out of crystal-clear turquoise shallow water with dynamic high-speed water splash droplets frozen in mid-air, caustic sunlight reflections, refreshing hydrating skincare advertisement'
+  },
+  {
+    id: 'pure-white-studio',
+    nameEn: 'Amazon Pure White Studio',
+    nameMm: 'အဖြူရောင်သန့် စတူဒီယို (Amazon/Shopee)',
+    category: 'product',
+    tag: 'E-Commerce Standard',
+    previewUrl: 'https://images.unsplash.com/photo-1579783900882-c0d3dad7b119?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'pure seamless 100% white infinity cyclorama background, balanced softbox studio lighting, crisp contact shadow underneath, professional Amazon and Shopee catalog standard'
+  },
+  {
+    id: 'natural-teakwood',
+    nameEn: 'Natural Burmese Teakwood & Sunlight',
+    nameMm: 'သဘာဝကျွန်းသစ်သားနှင့် နေရောင်ခြည်',
+    category: 'product',
+    tag: 'Organic / Eco',
+    previewUrl: 'https://images.unsplash.com/photo-1544816155-12df9643f363?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'resting on textured raw Burmese golden teakwood table, warm golden hour sunbeams casting long soft shadows, blurred green tropical monstera foliage background'
+  },
+  {
+    id: 'cyberpunk-neon',
+    nameEn: 'Cyberpunk Neon Glass & Acrylic',
+    nameMm: 'ဆိုက်ဘာပန့် နီယွန် မှန်စင်မြင့်',
+    category: 'product',
+    tag: 'Gadgets / Audio',
+    previewUrl: 'https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'elevated on dark translucent smoked glass podium, vibrant electric cyan and magenta rim light, dark moody tech studio atmosphere, high-end electronics showcase'
+  },
+
+  // 👗 2. Fashion Stages
+  {
+    id: 'cyclorama-white',
+    nameEn: 'White Studio Cyclorama Lookbook',
+    nameMm: 'စတူဒီယို အဖြူရောင် Lookbook',
     category: 'fashion',
-    url: 'https://images.unsplash.com/photo-1572804013309-59a88b7e92f1?w=600&auto=format&fit=crop&q=80',
-    type: 'apparel'
+    tag: 'Catalog',
+    previewUrl: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'fashion model posing against seamless white infinity studio backdrop, crisp beauty-dish fill lighting, clean e-commerce clothing catalog lookbook'
   },
   {
-    id: 'demo-car',
-    name: 'Sports Coupe Car',
+    id: 'sunlit-loft',
+    nameEn: 'Sunlit Minimalist Loft Interior',
+    nameMm: 'နေရောင်ခြည်ရရှိသော အခန်းကျယ်',
+    category: 'fashion',
+    tag: 'Lifestyle',
+    previewUrl: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'model in spacious modern minimalist architectural apartment, polished concrete floors, floor-to-ceiling glass windows streaming warm soft daylight, high-end lifestyle fashion'
+  },
+  {
+    id: 'streetwear-urban',
+    nameEn: 'Downtown City Streetwear Runway',
+    nameMm: 'မြို့ပြလမ်းမ ဖက်ရှင် စတိုင်',
+    category: 'fashion',
+    tag: 'Streetwear',
+    previewUrl: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'model walking confidently through modern city downtown avenue, blurred urban architecture, golden hour backlight creating subtle rim halo, dynamic street style photography'
+  },
+
+  // 🚗 3. Car Showrooms
+  {
+    id: 'glass-showroom',
+    nameEn: 'Ultra-Modern Glass Showroom',
+    nameMm: 'ခေတ်မီ မှန်ခန်း ပြခန်း',
     category: 'vehicle',
-    url: 'https://images.unsplash.com/photo-1617788138017-80ad40651399?w=600&auto=format&fit=crop&q=80',
-    type: 'vehicle'
+    tag: 'Luxury Dealership',
+    previewUrl: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'parked on reflective polished dark marble floor inside state-of-the-art automotive glass showroom, linear overhead LED strip lighting creating sharp body reflections, automotive magazine cover'
+  },
+  {
+    id: 'wet-tokyo-night',
+    nameEn: 'Wet Neon Tokyo Night Street',
+    nameMm: 'မိုးရေစို နီယွန် မြို့ပြလမ်းမ',
+    category: 'vehicle',
+    tag: 'Cinematic',
+    previewUrl: 'https://images.unsplash.com/photo-1514565131-fce0801e5785?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'parked on glistening wet asphalt after rain in neon-lit Tokyo street, vibrant turquoise and orange neon reflections cascading across car bodywork, cinematic shallow depth of field'
+  },
+  {
+    id: 'coastal-sunset-highway',
+    nameEn: 'Coastal Sunset Ocean Highway',
+    nameMm: 'ကမ်းခြေ နေဝင်ဆည်းဆာ ကားလမ်း',
+    category: 'vehicle',
+    tag: 'Epic Journey',
+    previewUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'cruising along dramatic winding coastal highway cliffside at golden sunset, warm orange sunlight gleaming off car curves, deep blue ocean waves crashing below, epic automotive campaign'
+  },
+
+  // 🍔 4. Food & Gourmet Beverage
+  {
+    id: 'cafe-marble-counter',
+    nameEn: 'Artisanal Cafe Marble Counter',
+    nameMm: 'ကော်ဖီဆိုင် စကျင်ကျောက် ကောင်တာ',
+    category: 'food',
+    tag: 'Cafe Vibe',
+    previewUrl: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'displayed on white bistro marble counter, delicate morning sun flare streaming through cafe window, blurred espresso machine and warm cafe ambience in background, food magazine styling'
+  },
+  {
+    id: 'rustic-dark-slate',
+    nameEn: 'Rustic Dark Slate & Gourmet Herbs',
+    nameMm: 'အနက်ရောင် ကျောက်ပြားနှင့် ဟင်းခတ်စတိုင်',
+    category: 'food',
+    tag: 'Fine Dining',
+    previewUrl: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80',
+    promptCue: 'presented on matte charcoal slate slab, scattered fresh culinary herb sprigs, subtle dramatic side lighting accentuating texture and warmth, gourmet restaurant campaign'
   }
 ];
 
-// Commercial Backdrops for Products
-const PRODUCT_BACKDROPS = [
-  {
-    id: 'marble-gold-podium',
-    titleEn: 'Carrara Marble & Gold Foil Podium',
-    titleMm: 'စကျင်ကျောက်ဖြူနှင့် ရွှေရောင် စင်မြင့်',
-    badge: 'Luxury #1',
-    desc: 'Pure Italian white marble podium with brushed gold metal accents, soft studio side light, and blurry luxury boutique background.',
-    previewUrl: 'https://images.unsplash.com/photo-1513519245088-0e12902e5a38?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Commercial advertising product photograph, placed on elegant white Carrara marble cylindrical podium with brushed gold brass ring, soft diffuse studio box lighting, subtle reflections on polished marble surface, blurred luxury boutique interior, 8k advertising masterwork',
-    category: 'luxury'
-  },
-  {
-    id: 'water-splash-crystals',
-    titleEn: 'Dynamic Water Splash & Droplets',
-    titleMm: 'ရေလှိုင်းနှင့် ရေစက်လက်ရာ စတူဒီယို',
-    badge: 'Skincare',
-    desc: 'High-speed frozen water droplets, crystal aquatic ripples, and glowing cyan/ice-blue backlight for skincare & beverages.',
-    previewUrl: 'https://images.unsplash.com/photo-1518837695005-2083093ee35b?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Commercial product photography with high-speed water splash photography, frozen crystalline water droplets suspended in mid-air around product, submerged reflective mirror pool, soft turquoise and fresh daylight illumination, pristine advertising fidelity',
-    category: 'fresh'
-  },
-  {
-    id: 'botanical-teakwood',
-    titleEn: 'Natural Teakwood & Eucalyptus',
-    titleMm: 'သဘာဝကျွန်းသစ်နှင့် သစ်ရွက်စိမ်း',
-    badge: 'Organic',
-    desc: 'Warm raw teakwood surface, fresh green eucalyptus leaves, and warm afternoon dappled sunlight.',
-    previewUrl: 'https://images.unsplash.com/photo-1448375240586-882707db888b?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Organic commercial product placement on weathered natural teakwood slab, fresh eucalyptus and monstera leaves framing the composition, warm dappled sunlight through tree leaves, soft earthy tones, peaceful clean aesthetic',
-    category: 'organic'
-  },
-  {
-    id: 'cyberpunk-neon-acrylic',
-    titleEn: 'Cyberpunk Dark Acrylic & Neon',
-    titleMm: 'နီယွန်မီးရောင်နှင့် အနက်ရောင် မှန်သား',
-    badge: 'Streetwear',
-    desc: 'Glossy black obsidian acrylic with vibrant dual-tone cyan and magenta neon edge reflections for sneakers & gadgets.',
-    previewUrl: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Commercial advertising photography, product resting on glossy black reflective acrylic sheet, vibrant dual-tone cyan and hot-magenta neon tube lights in background, sharp specular rim light tracing edges of product, cinematic cyberpunk advertising style, 8k',
-    category: 'tech'
-  },
-  {
-    id: 'pastel-geometric-minimal',
-    titleEn: 'Pastel Geometric Studio',
-    titleMm: 'ခေတ်မီ ပါစတယ် စတူဒီယို',
-    badge: 'Minimalist',
-    desc: 'Clean pastel peach, cream and sage geometric arches with soft shadowless daylight for cosmetics & accessories.',
-    previewUrl: 'https://images.unsplash.com/photo-1507652313519-d4e9174996dd?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Minimalist commercial still life photography, product centered among pastel cream and soft blush geometric podiums and arches, ultra-clean shadowless softbox illumination, modern editorial catalog aesthetic, Hasselblad crisp detail',
-    category: 'minimal'
-  },
-  {
-    id: 'mediterranean-sunlit-linen',
-    titleEn: 'Sunlit Mediterranean Linen',
-    titleMm: 'နေရောင်ခြည်နှင့် လင်နင်ပိတ်စ',
-    badge: 'Summer',
-    desc: 'Warm textured beige linen cloth, tropical palm frond shadows, and golden Mediterranean afternoon breeze.',
-    previewUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Lifestyle commercial product shot, resting on textured beige natural linen fabric with soft folds, delicate palm leaf shadow pattern cast across surface, warm golden 3000K sunlight, coastal resort atmosphere, 8k resolution',
-    category: 'lifestyle'
-  }
-];
-
-// Fashion Model Types
+// Models for Fashion Mode
 const FASHION_MODELS = [
-  {
-    id: 'model-myanmar-female',
-    name: 'Myanmar Female Model',
-    nameMm: 'မြန်မာ မော်ဒယ် (မ)',
-    desc: 'Graceful Myanmar beauty, warm golden ivory skin tone, natural elegant poise.',
-    previewUrl: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Stunning professional Myanmar fashion model, natural golden ivory skin tone, graceful confident high-fashion pose, natural hair styling'
-  },
-  {
-    id: 'model-asian-female',
-    name: 'Modern K-Fashion Asian Model',
-    nameMm: 'ကိုရီးယား/အာရှ မော်ဒယ် (မ)',
-    desc: 'Modern East Asian runway model, glass skin, chic contemporary aesthetic.',
-    previewUrl: 'https://images.unsplash.com/photo-1517841905240-472988babdf9?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Chic Asian fashion model, radiant flawless skin, modern editorial lookbook pose, sleek contemporary hair, high-fashion styling'
-  },
-  {
-    id: 'model-western-female',
-    name: 'Western High-Fashion Model',
-    nameMm: 'အနောက်တိုင်း မော်ဒယ် (မ)',
-    desc: 'International runway model, sculpted cheekbones, Vogue editorial aura.',
-    previewUrl: 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'International high-fashion female model, striking sculpted cheekbones, editorial Vogue catalog pose, studio key lighting'
-  },
-  {
-    id: 'model-asian-male',
-    name: 'Modern Asian Male Model',
-    nameMm: 'ခေတ်မီ အာရှ မော်ဒယ် (ကျား)',
-    desc: 'Chiseled jawline, athletic tailored build for suits, streetwear & menswear.',
-    previewUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'Handsome Asian male fashion model, athletic physique, strong jawline, confident stylish stance, tailored clothing fit'
-  }
-];
-
-// Fashion Stages / Settings
-const FASHION_STAGES = [
-  {
-    id: 'stage-white-cyclorama',
-    name: 'Clean White Cyclorama',
-    nameMm: 'စတူဒီယို အဖြူရောင်နောက်ခံ (Catalog)',
-    desc: 'Clean seamless infinity white background with dual diffused softboxes for e-commerce website listings.',
-    promptCue: 'in professional infinity white cyclorama commercial photography studio, seamless pure white backdrop, diffuse softbox lighting, soft contact shadows on white floor'
-  },
-  {
-    id: 'stage-sunlit-loft',
-    name: 'Sunlit Urban Loft',
-    nameMm: 'ခေတ်မီ ကွန်ဒို လူနေခန်း စတိုင်',
-    desc: 'Exposed concrete, large steel-frame windows, natural sunlight, and potted fiddle-leaf fig.',
-    promptCue: 'inside modern sunlit architectural loft apartment with exposed polished concrete floor, black steel factory windows with warm sunlight pouring through, architectural house plants'
-  },
-  {
-    id: 'stage-street-tokyo',
-    name: 'Urban Streetwear Sidewalk',
-    nameMm: 'မြို့ပြ လမ်းမပေါ် လမ်းလျှောက်စတိုင်',
-    desc: 'Contemporary city avenue with sleek storefronts, soft street bokeh, and natural daylight.',
-    promptCue: 'walking naturally down contemporary chic city street, blurred modern boutique storefronts in background, natural flattering daylight, 35mm street style fashion aesthetic'
-  },
-  {
-    id: 'stage-luxury-boutique',
-    name: 'Luxury Boutique & Velvet',
-    nameMm: 'အဆင့်မြင့် အရောင်းပြခန်း စတိုင်',
-    desc: 'Golden brass clothing racks, deep emerald velvet curtains, and warm interior chandelier light.',
-    promptCue: 'inside lavish high-end fashion boutique showroom, warm ambient crystal chandelier illumination, brushed brass display rails and emerald velvet curtains in soft background bokeh'
-  }
-];
-
-// Vehicle / Car Showroom Backdrops
-const CAR_SHOWROOMS = [
-  {
-    id: 'car-glass-showroom',
-    name: 'Architectural Glass Showroom',
-    nameMm: 'ခေတ်မီ မှန်သား ကားအရောင်းပြခန်း',
-    desc: 'Pristine polished concrete floor, reflective ceiling LED panel lights, and clean glass architecture.',
-    previewUrl: 'https://images.unsplash.com/photo-1549399542-7e3f8b79c341?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'placed inside ultra-modern architectural automotive showroom, polished epoxy mirror floor reflecting wheels and body contours, overhead continuous linear LED light panels, expansive glass facade showing daytime city skyline, master commercial car photography'
-  },
-  {
-    id: 'car-wet-tokyo-night',
-    name: 'Wet Tokyo Night Avenue',
-    nameMm: 'မိုးရွာထားသော ညဘက် လမ်းမ',
-    desc: 'Rain-slicked asphalt street reflecting vibrant turquoise and amber neon city lights.',
-    previewUrl: 'https://images.unsplash.com/photo-1509198397868-475647b2a1e5?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'parked on rain-slicked wet asphalt city street at night, ground puddle reflections of colorful neon signs and streetlights, dramatic low-angle commercial automotive framing, subtle rain mist, 8k resolution'
-  },
-  {
-    id: 'car-sunset-coastal',
-    name: 'Golden Hour Coastal Highway',
-    nameMm: 'ကမ်းခြေ နေဝင်ချိန် လမ်းမစတိုင်',
-    desc: 'Scenic winding ocean highway with low amber sunbeams and sparkling Pacific horizon.',
-    previewUrl: 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=500&auto=format&fit=crop&q=80',
-    promptCue: 'parked beside scenic coastal ocean cliff highway at sunset golden hour, dramatic warm directional sunlight catching vehicle paintwork, sparkling ocean waves in background, 8k commercial car campaign'
-  }
+  { id: 'myanmar-female', name: 'Myanmar Female Model', cue: 'stunning elegant young Myanmar Burmese fashion model with graceful posture, silky black hair' },
+  { id: 'k-fashion-female', name: 'K-Fashion Asian Model', cue: 'chic South Korean fashion model with natural glass skin makeup and effortless high-fashion pose' },
+  { id: 'western-female', name: 'Western Editorial Model', cue: 'tall European runway fashion model with striking facial features and dynamic editorial poise' },
+  { id: 'asian-male', name: 'Asian Male Model', cue: 'handsome confident Asian male model with athletic build and tailored modern haircut' }
 ];
 
 interface OnlineShopProductStudioProps {
   onBackToPortal: () => void;
   onOpenProfile?: () => void;
+  onNavigateToSection?: (section: MainSectionType) => void;
+  onNavigateToPhotoStudio?: (prompt: string, refPhoto?: string) => void;
 }
 
 export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = ({
   onBackToPortal,
-  onOpenProfile
+  onOpenProfile,
+  onNavigateToSection,
+  onNavigateToPhotoStudio
 }) => {
-  const [activeTab, setActiveTab] = useState<'product' | 'fashion' | 'vehicle'>('product');
+  // Mode selection
+  const [activeTab, setActiveTab] = useState<'product' | 'fashion' | 'vehicle' | 'food'>('product');
+  
+  // Product state
   const [productPhoto, setProductPhoto] = useState<string | null>(DEMO_PRODUCTS[0].url);
   const [productPhotoName, setProductPhotoName] = useState<string>(DEMO_PRODUCTS[0].name);
-
-  // Selections
-  const [selectedBackdrop, setSelectedBackdrop] = useState(PRODUCT_BACKDROPS[0]);
+  const [selectedBackdrop, setSelectedBackdrop] = useState<BackdropItem>(BACKDROP_OPTIONS[0]);
   const [selectedModel, setSelectedModel] = useState(FASHION_MODELS[0]);
-  const [selectedStage, setSelectedStage] = useState(FASHION_STAGES[0]);
-  const [selectedCarShowroom, setSelectedCarShowroom] = useState(CAR_SHOWROOMS[0]);
-  const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16'>('1:1');
+  
+  // Studio parameters
+  const [aspectRatio, setAspectRatio] = useState<'1:1' | '4:5' | '9:16' | '16:9'>('4:5');
+  const [lightingStyle, setLightingStyle] = useState<'softbox' | 'dramatic' | 'sunlight' | 'neon'>('softbox');
+  const [cameraAngle, setCameraAngle] = useState<'eye-level' | 'dynamic-45' | 'top-down' | 'macro'>('eye-level');
   const [productTagline, setProductTagline] = useState<string>('');
+  const [userCredits, setUserCredits] = useState<number>(2500);
 
-  // Generation state
+  // Generation status
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [generationStep, setGenerationStep] = useState<string>('Ready');
+  const [generationProgress, setGenerationProgress] = useState<number>(0);
   const [generatedImage, setGeneratedImage] = useState<string | null>(null);
-  const [sliderPosition, setSliderPosition] = useState<number>(50);
-  const [userCredits, setUserCredits] = useState<number>(() => StorageService.getCurrentUser()?.credits ?? 2500);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [copiedCaption, setCopiedCaption] = useState<boolean>(false);
 
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const sliderContainerRef = useRef<HTMLDivElement>(null);
+  // Split comparison slider
+  const [sliderPosition, setSliderPosition] = useState<number>(50);
   const [isDraggingSlider, setIsDraggingSlider] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<'split' | 'result' | 'original'>('split');
+  const sliderContainerRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Sync user credits
   useEffect(() => {
@@ -241,6 +246,15 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
       });
     }
   }, []);
+
+  // Filter backdrops based on mode
+  const currentBackdrops = BACKDROP_OPTIONS.filter(b => b.category === activeTab);
+
+  // Switch backdrop if category changes
+  useEffect(() => {
+    const matched = BACKDROP_OPTIONS.find(b => b.category === activeTab);
+    if (matched) setSelectedBackdrop(matched);
+  }, [activeTab]);
 
   // Upload handler
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -258,6 +272,7 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
         setProductPhotoName(file.name);
         setGeneratedImage(null);
         setErrorNotice(null);
+        setSuccessNotice('Product uploaded! Select a backdrop and generate your commercial shoot.');
       }
     };
     reader.readAsDataURL(file);
@@ -274,6 +289,8 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
     setErrorNotice(null);
     setSuccessNotice(null);
     setIsGenerating(true);
+    setGenerationProgress(20);
+    setGenerationStep('Locking 100% product geometry, labels & materials...');
 
     try {
       const creditCost = 8; // 2K High-Res Commercial Studio
@@ -302,51 +319,82 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
         setUserCredits(currentUser.credits);
       }
 
-      // Build Commercial Prompt based on active tab
-      let finalCommercialPrompt = '';
+      setGenerationProgress(50);
+      setGenerationStep(`Rendering ${selectedBackdrop.nameEn} stage reflections...`);
+
+      // Lighting instruction
+      const lightingCue =
+        lightingStyle === 'dramatic' ? 'dramatic high-contrast rim lighting with moody shadows' :
+        lightingStyle === 'sunlight' ? 'warm natural sunbeams and organic soft leaf shadows' :
+        lightingStyle === 'neon' ? 'electric cyber neon rim reflections on glossy surfaces' :
+        'diffused commercial softbox studio lighting, perfectly balanced key and fill';
+
+      // Angle instruction
+      const angleCue =
+        cameraAngle === 'top-down' ? 'flatlay 90-degree overhead top-down perspective' :
+        cameraAngle === 'dynamic-45' ? 'dynamic 45-degree angled 3/4 perspective' :
+        cameraAngle === 'macro' ? 'extreme macro close-up focus on fine product textures and details' :
+        'eye-level direct hero product perspective';
+
       let assignedRole: 'product' | 'garment' | 'vehicle' = 'product';
+      let finalCommercialPrompt = '';
 
       if (activeTab === 'product') {
         assignedRole = 'product';
-        finalCommercialPrompt = `[MASTER E-COMMERCE PRODUCT ADVERTISING SHOOT]:
-Generate an ultra-photorealistic commercial advertisement showcasing the exact physical product, bottle, packaging, cosmetics, shoe, watch, or item from Image #1 as the primary hero subject.
+        finalCommercialPrompt = `[MASTER E-COMMERCE PRODUCT ADVERTISEMENT]:
+Showcase the exact physical product, bottle, packaging, cosmetics, shoe, watch, or gadget from Image #1 as the central hero subject.
 1. 100% PRODUCT FIDELITY & GEOMETRY LOCK:
-- Preserve 100% of the physical design, exact proportions, brand labels, typography, bottle curves, materials, and colors shown in Image #1.
-- STRICT NEGATIVE: Do NOT add any random people, human faces, hands, or women models unless explicitly specified. Focus is 100% on the product.
-2. COMMERCIAL STAGE & BACKDROP:
-- Setting: ${selectedBackdrop.promptCue}.
-- Ground contact shadow, accurate surface reflections on the podium, balanced commercial fill light.
-3. Framing Aspect Ratio: STRICT ${aspectRatio} aspect ratio composition. 8k commercial resolution.`;
+- Preserve 100% of the physical design, exact shape proportions, brand typography, logo, labels, curves, and authentic materials shown in Image #1.
+- STRICT NEGATIVE: Do NOT add random people, human faces, or unwanted hands unless explicitly requested. Product is 100% the focus.
+2. COMMERCIAL STAGE:
+- Stage: ${selectedBackdrop.promptCue}.
+- Lighting: ${lightingCue}.
+- Camera Angle: ${angleCue}.
+- Photorealistic contact ground shadows and natural surface reflections on the podium.
+3. Aspect Ratio: STRICT ${aspectRatio}. 8k commercial quality.`;
       } else if (activeTab === 'fashion') {
         assignedRole = 'garment';
-        finalCommercialPrompt = `[MASTER COMMERCIAL FASHION ON-MODEL SHOOT]:
-Generate a commercial lookbook photograph showcasing the clothing, dress, shirt, jacket, or outfit from Image #1 worn naturally on a professional fashion model.
+        finalCommercialPrompt = `[MASTER COMMERCIAL FASHION LOOKBOOK]:
+Showcase the clothing, dress, shirt, jacket, or outfit from Image #1 naturally fitted on a professional fashion model.
 1. 100% WARDROBE & CLOTHING FIDELITY:
-- Extract and preserve 100% of the exact clothing design, pattern, color, textile weave, embroidery, and cut from Image #1.
-- Place the clothing naturally fitted onto the model with realistic fabric drape, gravitational weight, and authentic wrinkles.
-2. MODEL & POSE:
-- Model: ${selectedModel.promptCue}.
-- Pose: Natural graceful catalog lookbook stance, confident aesthetic expression.
-3. ENVIRONMENT & LIGHTING:
-- Stage: ${selectedStage.promptCue}.
-- Professional studio lighting, flattering catchlights in eyes, clean subject-background separation.
-4. Framing Aspect Ratio: STRICT ${aspectRatio} aspect ratio composition. 8k resolution.`;
+- Extract and preserve 100% of the exact garment patterns, fabric texture, silk weave, embroidery, and cuts from Image #1.
+- Drape naturally on the model with authentic gravitational weight, fabric fold physics, and seams.
+2. MODEL:
+- Model: ${selectedModel.cue}.
+- Setting: ${selectedBackdrop.promptCue}.
+- Lighting: ${lightingCue}.
+3. Aspect Ratio: STRICT ${aspectRatio}. 8k commercial resolution.`;
       } else if (activeTab === 'vehicle') {
         assignedRole = 'vehicle';
-        finalCommercialPrompt = `[MASTER AUTOMOTIVE ADVERTISING SHOOT]:
-Generate a magazine-grade commercial car advertisement showcasing the exact car/vehicle from Image #1 as the primary hero subject.
-1. 100% VEHICLE IDENTITY & GEOMETRY LOCK:
-- Preserve 100% of the physical vehicle body curves, headlights, rims, paint color, reflections, and design from Image #1.
-- STRICT NEGATIVE: Do NOT add any random pedestrians, people, or models around the car.
-2. SHOWROOM SETTING:
-- Setting: ${selectedCarShowroom.promptCue}.
-- Ground contact tire contact shadows, realistic surface reflections.
-3. Framing Aspect Ratio: STRICT ${aspectRatio} aspect ratio composition. 8k resolution.`;
+        finalCommercialPrompt = `[MASTER AUTOMOTIVE COMMERCIAL ADVERTISEMENT]:
+Showcase the exact vehicle/car from Image #1 as the primary hero subject.
+1. 100% VEHICLE IDENTITY LOCK:
+- Preserve 100% of the car body geometry, headlights, rims, paint color, badges, and proportions from Image #1.
+- STRICT NEGATIVE: No random pedestrians or unwanted crowds around the vehicle.
+2. ENVIRONMENT:
+- Setting: ${selectedBackdrop.promptCue}.
+- Lighting: ${lightingCue}.
+- Realistic tire contact ground shadows and accurate reflections in glossy body panels.
+3. Aspect Ratio: STRICT ${aspectRatio}. 8k magazine resolution.`;
+      } else if (activeTab === 'food') {
+        assignedRole = 'product';
+        finalCommercialPrompt = `[MASTER GOURMET CULINARY & BEVERAGE ADVERTISEMENT]:
+Showcase the beverage, coffee, cocktail, bakery, or dish from Image #1 as an appetizing culinary hero.
+1. 100% FOOD & DRINK FIDELITY:
+- Preserve 100% of the cup shape, beverage color, food textures, garnishes, and plating from Image #1.
+2. CULINARY STYLING:
+- Setting: ${selectedBackdrop.promptCue}.
+- Lighting: ${lightingCue}.
+- Fresh mouth-watering food photography with natural condensation droplets and ambient warmth.
+3. Aspect Ratio: STRICT ${aspectRatio}. 8k resolution.`;
       }
 
       if (productTagline.trim()) {
-        finalCommercialPrompt += ` Marketing Theme: ${productTagline.trim()}.`;
+        finalCommercialPrompt += ` Marketing Theme: "${productTagline.trim()}".`;
       }
+
+      setGenerationProgress(80);
+      setGenerationStep('Synthesizing 2K commercial studio composite...');
 
       const res = await fetch('/api/photo-studio/generate-image', {
         method: 'POST',
@@ -374,9 +422,12 @@ Generate a magazine-grade commercial car advertisement showcasing the exact car/
         throw new Error(data?.error || 'Generation failed. Please try again.');
       }
 
+      setGenerationProgress(100);
+      setGenerationStep('Complete!');
       setGeneratedImage(data.images[0]);
       setSliderPosition(50);
-      setSuccessNotice(`🎉 Commercial shot generated successfully! Ready for Facebook / TikTok Ads.`);
+      setViewMode('split');
+      setSuccessNotice(`🎉 Commercial shot ready for Facebook & TikTok Ads!`);
     } catch (err: any) {
       console.error('[OnlineShopProductStudio] Error:', err);
       setErrorNotice(err?.message || 'Generation failed. Check your network or API status.');
@@ -385,7 +436,7 @@ Generate a magazine-grade commercial car advertisement showcasing the exact car/
     }
   };
 
-  // Split Slider Movement
+  // Slider Drag
   const handleSliderMove = (clientX: number) => {
     if (!sliderContainerRef.current) return;
     const rect = sliderContainerRef.current.getBoundingClientRect();
@@ -402,86 +453,136 @@ Generate a magazine-grade commercial car advertisement showcasing the exact car/
     if (isDraggingSlider) handleSliderMove(e.clientX);
   };
 
+  // Download
   const handleDownload = () => {
     if (!generatedImage) return;
     const a = document.createElement('a');
     a.href = generatedImage;
-    a.download = `show-ai-product-${Date.now()}.png`;
+    a.download = `show-ai-shop-${activeTab}-${Date.now()}.png`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
   };
 
+  // Copy Burmese Seller Sales Caption & Hashtags
+  const handleCopySalesCaption = () => {
+    const caption = `🔥 ${productPhotoName || 'Premium Product'} - အသစ်ရောက်ရှိ!
+✨ ${productTagline ? productTagline : 'အရည်အသွေးမြင့် ကုန်ပစ္စည်းကို ပရိုမိုးရှင်း အထူးဈေးနှုန်းဖြင့် ရယူလိုက်ပါ'}
+
+💎 နိုင်ငံတကာ စတူဒီယို အဆင့် ဓာတ်ပုံရိုက်ကူးတင်ဆက်မှု
+📦 ပစ္စည်းမှန်/အရည်အသွေးမှန် အာမခံချက် အပြည့်ပါဝင်ပါသည်
+
+📩 အသေးစိတ် စုံစမ်းမှာယူလိုပါက Page Chat Box (CB) သို့ ချက်ချင်း မက်ဆေ့ခ်ျ ပို့ပေးပါရှင်။
+🚚 ရန်ကုန်၊ မန္တလေးနှင့် နယ်ဝေး အိမ်အရောက် ငွေချေ (COD) စနစ်ဖြင့် ပို့ဆောင်ပေးပါသည်။
+
+#OnlineShopMyanmar #Trending #ECommerce #FashionMyanmar #ShowAIStudio #ShopNow`;
+    navigator.clipboard.writeText(caption);
+    setCopiedCaption(true);
+    setTimeout(() => setCopiedCaption(false), 3000);
+  };
+
   return (
-    <div className="min-h-screen bg-[#07080c] text-white flex flex-col relative selection:bg-emerald-500/30 selection:text-emerald-200">
+    <div className="min-h-screen bg-[#07080c] text-white flex flex-col relative selection:bg-teal-500/30 selection:text-teal-200">
       {/* Background Lighting */}
       <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-0 right-1/4 w-[450px] h-[450px] bg-teal-600/10 rounded-full blur-[160px]" />
-        <div className="absolute top-1/2 left-10 w-[450px] h-[450px] bg-emerald-600/10 rounded-full blur-[160px]" />
+        <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-teal-600/10 rounded-full blur-[170px]" />
+        <div className="absolute top-1/2 left-10 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[170px]" />
       </div>
 
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-40 bg-[#0c0d12]/90 backdrop-blur-xl border-b border-zinc-800/80 px-4 sm:px-6 py-3.5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onBackToPortal}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700/80 text-xs font-semibold transition-all cursor-pointer shadow-sm active:scale-95"
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Portal Hub</span>
-          </button>
-          <div className="h-4 w-px bg-zinc-700 hidden sm:block" />
-          <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-teal-400 animate-pulse" />
-            <h1 className="text-sm sm:text-base font-bold text-white tracking-wide flex items-center gap-1.5">
-              <span>Online Shop Product Studio</span>
-              <span className="px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase bg-teal-500/15 text-teal-400 border border-teal-500/30">
-                B2B Commercial
-              </span>
-            </h1>
-          </div>
-        </div>
+      {/* ========== TOP NAVIGATION DOCK ========== */}
+      <header className="sticky top-0 z-40 bg-[#0a0b10]/95 backdrop-blur-xl border-b border-zinc-800/80 px-3 sm:px-6 py-2.5">
+        <div className="max-w-[1700px] mx-auto flex items-center justify-between gap-3">
+          
+          {/* Left: Back & Breadcrumb */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={onBackToPortal}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700/80 text-xs font-semibold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Portal Hub</span>
+            </button>
 
-        {/* Right Credits & Topup */}
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
-            title="Claim Free Credits or Top-Up"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>🪙 {userCredits.toLocaleString()}</span>
-            <span className="text-[10px] text-amber-400/80 font-normal hidden sm:inline">+ Top-Up</span>
-          </button>
+            <div className="h-4 w-px bg-zinc-800 hidden sm:block" />
+
+            {/* Quick Cross-Studio Navigation Switcher */}
+            <div className="flex items-center gap-1 bg-black/40 p-1 rounded-full border border-zinc-800 overflow-x-auto max-w-[200px] sm:max-w-none scrollbar-none">
+              <button
+                type="button"
+                className="px-3 py-1 rounded-full text-xs font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 flex items-center gap-1.5 shrink-0"
+              >
+                <ShoppingBag className="w-3 h-3 text-teal-400" />
+                <span>Shop Studio</span>
+              </button>
+
+              {onNavigateToSection && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToSection('preset-packs')}
+                    className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Sparkles className="w-3 h-3 text-purple-400" />
+                    <span>1-Click Presets</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToSection('photo-prompt')}
+                    className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer hidden md:flex"
+                  >
+                    <Camera className="w-3 h-3 text-pink-400" />
+                    <span>Pro Studio</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => onNavigateToSection('community')}
+                    className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer hidden lg:flex"
+                  >
+                    <Compass className="w-3 h-3 text-emerald-400" />
+                    <span>550+ Scenes</span>
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+
+          {/* Right: Credits Balance & Profile */}
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Claim Free Credits or Top-Up"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              <span>🪙 {userCredits.toLocaleString()}</span>
+              <span className="text-[10px] text-amber-400/80 font-normal hidden sm:inline">+ Top-Up</span>
+            </button>
+
+            {onOpenProfile && (
+              <button
+                type="button"
+                onClick={onOpenProfile}
+                className="p-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-all cursor-pointer"
+                title="User Profile"
+              >
+                <Award className="w-4 h-4 text-teal-400" />
+              </button>
+            )}
+          </div>
         </div>
       </header>
 
-      {/* Main Container */}
-      <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 lg:py-8 space-y-7">
+      {/* ========== TWO-COLUMN RESPONSIVE STUDIO WORKSPACE ========== */}
+      <main className="relative z-10 flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 py-4 lg:py-6">
         
-        {/* Banner Hero for Sellers */}
-        <div className="rounded-2xl p-6 sm:p-8 bg-gradient-to-r from-teal-950/40 via-zinc-900/90 to-emerald-950/40 border border-zinc-800 relative overflow-hidden shadow-2xl">
-          <div className="absolute top-0 right-0 w-80 h-80 bg-teal-500/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="max-w-3xl space-y-2.5">
-            <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-teal-500/10 border border-teal-500/20 text-teal-400 text-xs font-semibold">
-              <ShoppingBag className="w-3 h-3" />
-              <span>Online Shop၊ အထည်ရောင်းသူနှင့် Brand များအတွက် Commercial Studio</span>
-            </div>
-            <h2 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
-              Turn Raw Product Photos into High-Converting Commercial Ads
-            </h2>
-            <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
-              ဖုန်းဖြင့် ရိုးရိုးရိုက်ထားသော ပစ္စည်း၊ အလှကုန်၊ ဖိနပ် (သို့) အင်္ကျီပုံကို တင်လိုက်ရုံဖြင့် Luxury စကျင်ကျောက်စင်၊ ရေလှိုင်း၊ သို့မဟုတ် Professional Fashion မော်ဒယ်များပေါ်သို့ အလိုအလျောက် တင်ဆက်ပေးပါမည်။
-            </p>
-          </div>
-        </div>
-
         {/* Notices */}
         {errorNotice && (
-          <div className="p-3.5 rounded-xl bg-rose-950/60 border border-rose-800/80 text-rose-300 text-xs sm:text-sm flex items-center justify-between animate-fade-in shadow-lg">
-            <div className="flex items-center gap-2.5">
+          <div className="mb-4 p-3 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-200 text-xs sm:text-sm flex items-center justify-between shadow-lg">
+            <div className="flex items-center gap-2">
               <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
               <span>{errorNotice}</span>
             </div>
@@ -489,106 +590,106 @@ Generate a magazine-grade commercial car advertisement showcasing the exact car/
           </div>
         )}
         {successNotice && (
-          <div className="p-3.5 rounded-xl bg-emerald-950/60 border border-emerald-800/80 text-emerald-300 text-xs sm:text-sm flex items-center justify-between animate-fade-in shadow-lg">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+          <div className="mb-4 p-3 rounded-xl bg-teal-950/70 border border-teal-800 text-teal-200 text-xs sm:text-sm flex items-center justify-between shadow-lg">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-teal-400" />
               <span>{successNotice}</span>
             </div>
-            <button type="button" onClick={() => setSuccessNotice(null)} className="text-emerald-400 hover:text-white text-xs font-bold px-2 py-0.5">✕</button>
+            <button type="button" onClick={() => setSuccessNotice(null)} className="text-teal-400 hover:text-white text-xs font-bold px-2 py-0.5">✕</button>
           </div>
         )}
 
-        {/* MAIN MODE SELECTOR TABS */}
-        <div className="grid grid-cols-3 gap-2 p-1.5 bg-zinc-900/90 rounded-2xl border border-zinc-800 max-w-2xl mx-auto shadow-lg">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('product');
-              setProductPhoto(DEMO_PRODUCTS[0].url);
-              setProductPhotoName(DEMO_PRODUCTS[0].name);
-              setGeneratedImage(null);
-            }}
-            className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'product'
-                ? 'bg-teal-500 text-slate-950 shadow-md shadow-teal-500/20'
-                : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60'
-            }`}
-          >
-            <Box className="w-4 h-4" />
-            <span>Product & Cosmetics</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('fashion');
-              setProductPhoto(DEMO_PRODUCTS[2].url);
-              setProductPhotoName(DEMO_PRODUCTS[2].name);
-              setGeneratedImage(null);
-            }}
-            className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'fashion'
-                ? 'bg-teal-500 text-slate-950 shadow-md shadow-teal-500/20'
-                : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60'
-            }`}
-          >
-            <ShoppingBag className="w-4 h-4" />
-            <span>Fashion On-Model</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveTab('vehicle');
-              setProductPhoto(DEMO_PRODUCTS[3].url);
-              setProductPhotoName(DEMO_PRODUCTS[3].name);
-              setGeneratedImage(null);
-            }}
-            className={`py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-              activeTab === 'vehicle'
-                ? 'bg-teal-500 text-slate-950 shadow-md shadow-teal-500/20'
-                : 'text-zinc-400 hover:text-white hover:bg-zinc-800/60'
-            }`}
-          >
-            <Zap className="w-4 h-4" />
-            <span>Car & Vehicle Showroom</span>
-          </button>
-        </div>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6 items-start">
+          
+          {/* ========================================================= */}
+          {/* LEFT COLUMN: E-COMMERCE CONTROL DECK (5 Cols)            */}
+          {/* ========================================================= */}
+          <div className="lg:col-span-5 space-y-4">
+            
+            {/* CARD 1: 4 STUDIO MODES */}
+            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center font-bold text-xs border border-teal-500/40">1</div>
+                  <h2 className="text-sm font-bold text-white tracking-tight">E-Commerce Category</h2>
+                  <span className="text-[11px] text-zinc-500">(ရောင်းချမည့် ပစ္စည်းအမျိုးအစား)</span>
+                </div>
+              </div>
 
-        {/* STEP 1: UPLOAD PRODUCT / ITEM */}
-        <section className="bg-zinc-900/60 rounded-2xl border border-zinc-800 p-5 sm:p-6 space-y-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-teal-500/20 text-teal-400 font-bold text-xs flex items-center justify-center border border-teal-500/40">1</span>
-              <h3 className="text-sm sm:text-base font-bold text-white">
-                {activeTab === 'fashion' ? 'Upload Clothing / Outfit Photo' : activeTab === 'vehicle' ? 'Upload Car / Vehicle Photo' : 'Upload Product / Item Photo'}
-              </h3>
-              <span className="text-zinc-500 text-xs hidden sm:inline">(ရောင်းချလိုသော ပစ္စည်းပုံ တင်ပါ)</span>
+              {/* Mode Buttons */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                {[
+                  { id: 'product', label: 'Product', desc: 'Cosmetics / Bottles', icon: Package },
+                  { id: 'fashion', label: 'Fashion', desc: 'On-Model Lookbook', icon: Shirt },
+                  { id: 'vehicle', label: 'Vehicle', desc: 'Cars / Showroom', icon: Car },
+                  { id: 'food', label: 'Food / Drink', desc: 'Gourmet Cafe', icon: Utensils },
+                ].map(m => {
+                  const isActive = activeTab === m.id;
+                  const Icon = m.icon;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveTab(m.id as any);
+                        setGeneratedImage(null);
+                      }}
+                      className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                        isActive
+                          ? 'bg-teal-500/15 border-teal-500 text-white ring-1 ring-teal-500/40 shadow-sm'
+                          : 'bg-zinc-900/60 border-zinc-800 hover:bg-zinc-800 text-zinc-400'
+                      }`}
+                    >
+                      <Icon className={`w-4 h-4 mb-2 ${isActive ? 'text-teal-400' : 'text-zinc-500'}`} />
+                      <div>
+                        <p className={`text-xs font-bold ${isActive ? 'text-white' : 'text-zinc-300'}`}>{m.label}</p>
+                        <p className="text-[9px] text-zinc-500 truncate">{m.desc}</p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Fashion Model Picker (If Fashion Mode) */}
+              {activeTab === 'fashion' && (
+                <div className="pt-2 border-t border-zinc-800/80 space-y-2">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-teal-400">Select Fashion Model:</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {FASHION_MODELS.map(model => (
+                      <button
+                        key={model.id}
+                        type="button"
+                        onClick={() => setSelectedModel(model)}
+                        className={`p-2 rounded-xl text-left border text-xs font-semibold cursor-pointer transition-all ${
+                          selectedModel.id === model.id
+                            ? 'bg-teal-500/20 border-teal-500 text-teal-200'
+                            : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-white'
+                        }`}
+                      >
+                        {model.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Aspect Ratio for Social Selling */}
-            <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-xl border border-zinc-800">
-              <span className="text-[11px] font-medium text-zinc-400 px-2">Format:</span>
-              {[
-                { id: '1:1', label: '1:1 Square (Feed)' },
-                { id: '4:5', label: '4:5 Portrait (FB Best)' },
-                { id: '9:16', label: '9:16 Story (TikTok)' },
-              ].map(ar => (
-                <button
-                  key={ar.id}
-                  type="button"
-                  onClick={() => setAspectRatio(ar.id as any)}
-                  className={`px-2 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                    aspectRatio === ar.id ? 'bg-teal-500 text-slate-950 shadow-xs' : 'text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  {ar.id}
-                </button>
-              ))}
-            </div>
-          </div>
+            {/* CARD 2: PRODUCT ASSET UPLOADER & DEMO SAMPLES */}
+            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center font-bold text-xs border border-teal-500/40">2</div>
+                  <h2 className="text-sm font-bold text-white tracking-tight">Upload Product Asset</h2>
+                  <span className="text-[11px] text-zinc-500">(ကုန်ပစ္စည်းပုံ တင်ပါ)</span>
+                </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
-            {/* Upload Area */}
-            <div className="sm:col-span-5">
+                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-950/60 border border-teal-500/40 text-teal-300 text-[11px] font-semibold">
+                  <Shield className="w-3 h-3 text-teal-400" />
+                  <span>100% Geometry Lock</span>
+                </div>
+              </div>
+
+              {/* Upload Dropzone */}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -596,351 +697,473 @@ Generate a magazine-grade commercial car advertisement showcasing the exact car/
                 onChange={handleFileUpload}
                 className="hidden"
               />
+
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="group border-2 border-dashed border-zinc-700 hover:border-teal-500/80 rounded-xl p-4 flex items-center gap-4 cursor-pointer bg-black/30 hover:bg-teal-950/10 transition-all"
+                className="group border-2 border-dashed border-zinc-700/80 hover:border-teal-500 rounded-xl p-3 sm:p-4 flex items-center gap-3.5 cursor-pointer bg-black/40 hover:bg-teal-950/10 transition-all"
               >
                 {productPhoto ? (
-                  <img
-                    src={productPhoto}
-                    alt="Uploaded Asset"
-                    className="w-16 h-16 rounded-lg object-contain bg-zinc-950 p-1 border border-teal-500/60 shadow-md shrink-0"
-                  />
+                  <div className="relative shrink-0">
+                    <img
+                      src={productPhoto}
+                      alt="Uploaded Product"
+                      className="w-14 h-14 rounded-xl object-cover border-2 border-teal-500 shadow-md"
+                    />
+                    <div className="absolute -bottom-1 -right-1 bg-teal-500 text-slate-950 rounded-full p-0.5">
+                      <Check className="w-3 h-3 stroke-[3]" />
+                    </div>
+                  </div>
                 ) : (
-                  <div className="w-16 h-16 rounded-lg bg-zinc-800 flex items-center justify-center text-zinc-400 group-hover:text-teal-400 shrink-0">
-                    <Upload className="w-6 h-6" />
+                  <div className="w-14 h-14 rounded-xl bg-zinc-800/80 flex items-center justify-center text-zinc-400 group-hover:text-teal-400 shrink-0">
+                    <Upload className="w-5 h-5" />
                   </div>
                 )}
                 <div className="flex-1 min-w-0">
                   <p className="text-xs sm:text-sm font-bold text-white group-hover:text-teal-300 truncate">
                     {productPhoto ? productPhotoName : 'Click to Upload Product Photo'}
                   </p>
-                  <p className="text-[11px] text-zinc-400 mt-0.5">Phone photo on white table or clear background is perfect</p>
+                  <p className="text-[11px] text-zinc-400 mt-0.5">
+                    Clear product image against simple background works best
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs font-semibold shrink-0"
+                >
+                  Change
+                </button>
+              </div>
+
+              {/* Demo Products Quick Picker */}
+              <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">Or Try With Demo Product Assets:</p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {DEMO_PRODUCTS.map(demo => {
+                    const isSelected = productPhoto === demo.url;
+                    return (
+                      <button
+                        key={demo.id}
+                        type="button"
+                        onClick={() => {
+                          setProductPhoto(demo.url);
+                          setProductPhotoName(demo.name);
+                          setActiveTab(demo.mode);
+                          setGeneratedImage(null);
+                        }}
+                        className={`flex items-center gap-2 p-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-teal-500/15 border-teal-500 shadow-sm shadow-teal-500/20 text-white ring-1 ring-teal-500/40'
+                            : 'bg-zinc-900/60 border-zinc-800 hover:bg-zinc-800/80 text-zinc-300'
+                        }`}
+                      >
+                        <img
+                          src={demo.url}
+                          alt={demo.name}
+                          className="w-7 h-7 rounded-lg object-cover border border-zinc-700 shrink-0"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-[11px] font-bold truncate leading-tight">{demo.name.split(' ')[0]}</p>
+                          <p className="text-[9px] text-zinc-500 truncate leading-tight">{demo.type.split(' ')[0]}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>
 
-            {/* Quick Demo Products */}
-            <div className="sm:col-span-7">
-              <p className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider mb-2">Or Test With Sample Item:</p>
-              <div className="flex items-center gap-2.5 overflow-x-auto pb-1">
-                {DEMO_PRODUCTS.map(item => {
-                  const isSelected = productPhoto === item.url;
+            {/* CARD 3: BACKDROP & PODIUM MATRIX */}
+            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <div className="w-6 h-6 rounded-lg bg-teal-500/20 text-teal-400 flex items-center justify-center font-bold text-xs border border-teal-500/40">3</div>
+                  <h2 className="text-sm font-bold text-white tracking-tight">Select Studio Stage & Backdrop</h2>
+                </div>
+              </div>
+
+              {/* Backdrop cards */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[300px] overflow-y-auto pr-1">
+                {currentBackdrops.map(backdrop => {
+                  const isSelected = selectedBackdrop.id === backdrop.id;
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={() => {
-                        setProductPhoto(item.url);
-                        setProductPhotoName(item.name);
-                        setGeneratedImage(null);
-                        if (item.category === 'fashion') setActiveTab('fashion');
-                        else if (item.category === 'vehicle') setActiveTab('vehicle');
-                        else setActiveTab('product');
-                      }}
-                      className={`flex items-center gap-2 p-1.5 pr-3 rounded-full border transition-all cursor-pointer shrink-0 ${
+                    <div
+                      key={backdrop.id}
+                      onClick={() => setSelectedBackdrop(backdrop)}
+                      className={`group rounded-xl border overflow-hidden cursor-pointer transition-all flex flex-col justify-between relative bg-black/40 ${
                         isSelected
-                          ? 'bg-teal-500/20 border-teal-500 shadow-sm shadow-teal-500/20 text-white'
-                          : 'bg-zinc-800/60 border-zinc-700/60 hover:bg-zinc-800 text-zinc-300'
+                          ? 'border-teal-500 shadow-lg shadow-teal-500/15 ring-2 ring-teal-500/40'
+                          : 'border-zinc-800 hover:border-zinc-700 hover:bg-zinc-850'
                       }`}
                     >
-                      <img
-                        src={item.url}
-                        alt={item.name}
-                        className="w-7 h-7 rounded-full object-cover border border-zinc-600"
-                      />
-                      <span className="text-xs font-medium">{item.name.split(' ')[0]}</span>
-                      {isSelected && <Check className="w-3 h-3 text-teal-400" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* STEP 2: STAGE & BACKDROP SELECTION ACCORDING TO ACTIVE TAB */}
-        {activeTab === 'product' && (
-          <section className="space-y-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-teal-500/20 text-teal-400 font-bold text-xs flex items-center justify-center border border-teal-500/40">2</span>
-                <h3 className="text-sm sm:text-base font-bold text-white">Choose Commercial Backdrop</h3>
-                <span className="text-zinc-500 text-xs hidden sm:inline">(ရောင်းချလိုသော နောက်ခံစင် ရွေးချယ်ပါ)</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {PRODUCT_BACKDROPS.map(bd => {
-                const isSelected = selectedBackdrop.id === bd.id;
-                return (
-                  <div
-                    key={bd.id}
-                    onClick={() => setSelectedBackdrop(bd)}
-                    className={`group rounded-xl border p-4 cursor-pointer transition-all flex flex-col justify-between relative bg-zinc-900/80 ${
-                      isSelected
-                        ? 'border-teal-500 shadow-xl shadow-teal-500/10 ring-1 ring-teal-500/50 bg-teal-950/10'
-                        : 'border-zinc-800/80 hover:border-zinc-700 hover:bg-zinc-850'
-                    }`}
-                  >
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="px-2 py-0.5 rounded-md text-[10px] font-bold bg-teal-500/15 text-teal-400 border border-teal-500/30">
-                          {bd.badge}
+                      <div className="relative aspect-[16/9] w-full overflow-hidden bg-zinc-900">
+                        <img
+                          src={backdrop.previewUrl}
+                          alt={backdrop.nameEn}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-black/20" />
+                        
+                        <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-black/70 text-teal-300 border border-teal-500/30">
+                          {backdrop.tag}
                         </span>
-                        {isSelected && <Check className="w-4 h-4 text-teal-400" />}
-                      </div>
-                      <h4 className="text-sm font-bold text-white group-hover:text-teal-300 transition-colors">
-                        {bd.titleEn}
-                      </h4>
-                      <p className="font-myanmar text-xs text-zinc-400">{bd.titleMm}</p>
-                      <p className="text-xs text-zinc-500 leading-relaxed">{bd.desc}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
 
-        {/* FASHION TAB: MODEL & STAGE SELECTION */}
-        {activeTab === 'fashion' && (
-          <section className="space-y-6">
-            {/* Model Selection */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-teal-500/20 text-teal-400 font-bold text-xs flex items-center justify-center border border-teal-500/40">2</span>
-                <h3 className="text-sm sm:text-base font-bold text-white">Select Fashion Model</h3>
-                <span className="text-zinc-500 text-xs hidden sm:inline">(အဝတ်အစား ဝတ်ဆင်ပြသပေးမည့် မော်ဒယ် ရွေးချယ်ပါ)</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {FASHION_MODELS.map(m => {
-                  const isSelected = selectedModel.id === m.id;
-                  return (
-                    <div
-                      key={m.id}
-                      onClick={() => setSelectedModel(m)}
-                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center gap-3 bg-zinc-900/80 ${
-                        isSelected
-                          ? 'border-teal-500 shadow-md shadow-teal-500/10 ring-1 ring-teal-500/40 bg-teal-950/20'
-                          : 'border-zinc-800 hover:border-zinc-700'
-                      }`}
-                    >
-                      <img
-                        src={m.previewUrl}
-                        alt={m.name}
-                        className="w-12 h-12 rounded-full object-cover border border-zinc-700 shrink-0"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold text-white truncate">{m.name}</p>
-                        <p className="font-myanmar text-[11px] text-zinc-400 truncate">{m.nameMm}</p>
+                        {isSelected && (
+                          <div className="absolute top-2 right-2 w-5 h-5 rounded-full bg-teal-500 text-slate-950 flex items-center justify-center shadow-md">
+                            <Check className="w-3 h-3 stroke-[3]" />
+                          </div>
+                        )}
                       </div>
-                      {isSelected && <Check className="w-4 h-4 text-teal-400 shrink-0" />}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
 
-            {/* Stage Selection */}
-            <div className="space-y-3">
-              <div className="flex items-center gap-2.5">
-                <span className="w-6 h-6 rounded-full bg-teal-500/20 text-teal-400 font-bold text-xs flex items-center justify-center border border-teal-500/40">3</span>
-                <h3 className="text-sm sm:text-base font-bold text-white">Select Lookbook Setting</h3>
-                <span className="text-zinc-500 text-xs hidden sm:inline">(စတူဒီယို သို့မဟုတ် ပြင်ပရှုခင်း)</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                {FASHION_STAGES.map(s => {
-                  const isSelected = selectedStage.id === s.id;
-                  return (
-                    <div
-                      key={s.id}
-                      onClick={() => setSelectedStage(s)}
-                      className={`p-3.5 rounded-xl border cursor-pointer transition-all flex flex-col justify-between bg-zinc-900/80 ${
-                        isSelected
-                          ? 'border-teal-500 shadow-md shadow-teal-500/10 ring-1 ring-teal-500/40 bg-teal-950/20'
-                          : 'border-zinc-800 hover:border-zinc-700'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between">
-                          <p className="text-xs font-bold text-white">{s.name}</p>
-                          {isSelected && <Check className="w-3.5 h-3.5 text-teal-400" />}
-                        </div>
-                        <p className="font-myanmar text-[11px] text-zinc-400 mt-0.5">{s.nameMm}</p>
-                        <p className="text-[11px] text-zinc-500 mt-1 leading-relaxed">{s.desc}</p>
+                      <div className="p-2.5">
+                        <h3 className="text-xs font-bold text-white line-clamp-1 group-hover:text-teal-300 transition-colors">
+                          {backdrop.nameEn}
+                        </h3>
+                        <p className="font-myanmar text-[11px] text-zinc-400 line-clamp-1 mt-0.5">
+                          {backdrop.nameMm}
+                        </p>
                       </div>
                     </div>
                   );
                 })}
               </div>
             </div>
-          </section>
-        )}
 
-        {/* VEHICLE TAB: SHOWROOM SELECTION */}
-        {activeTab === 'vehicle' && (
-          <section className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <span className="w-6 h-6 rounded-full bg-teal-500/20 text-teal-400 font-bold text-xs flex items-center justify-center border border-teal-500/40">2</span>
-              <h3 className="text-sm sm:text-base font-bold text-white">Choose Automotive Environment</h3>
-              <span className="text-zinc-500 text-xs hidden sm:inline">(ကားအရောင်းပြခန်း သို့မဟုတ် လမ်းမနောက်ခံ)</span>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {CAR_SHOWROOMS.map(c => {
-                const isSelected = selectedCarShowroom.id === c.id;
-                return (
-                  <div
-                    key={c.id}
-                    onClick={() => setSelectedCarShowroom(c)}
-                    className={`p-4 rounded-xl border cursor-pointer transition-all flex flex-col justify-between bg-zinc-900/80 ${
-                      isSelected
-                        ? 'border-teal-500 shadow-md shadow-teal-500/10 ring-1 ring-teal-500/40 bg-teal-950/20'
-                        : 'border-zinc-800 hover:border-zinc-700'
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <p className="text-sm font-bold text-white">{c.name}</p>
-                        {isSelected && <Check className="w-4 h-4 text-teal-400" />}
-                      </div>
-                      <p className="font-myanmar text-xs text-zinc-400 mt-0.5">{c.nameMm}</p>
-                      <p className="text-xs text-zinc-500 mt-1.5 leading-relaxed">{c.desc}</p>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
+            {/* CARD 4: LIGHTING, ASPECT RATIO & GENERATE ACTION */}
+            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+              
+              {/* Aspect Ratio Switcher */}
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-zinc-400 font-semibold">Social Selling Ratio:</span>
+                  <span className="text-teal-400 font-bold">{aspectRatio}</span>
+                </div>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[
+                    { id: '1:1', label: '1:1', desc: 'Square Feed' },
+                    { id: '4:5', label: '4:5', desc: 'FB Portrait' },
+                    { id: '9:16', label: '9:16', desc: 'TikTok Story' },
+                    { id: '16:9', label: '16:9', desc: 'Web Banner' },
+                  ].map(ratio => (
+                    <button
+                      key={ratio.id}
+                      type="button"
+                      onClick={() => setAspectRatio(ratio.id as any)}
+                      className={`p-2 rounded-xl text-center border text-xs font-bold transition-all cursor-pointer ${
+                        aspectRatio === ratio.id
+                          ? 'bg-teal-500 text-slate-950 shadow-md shadow-teal-500/20'
+                          : 'bg-zinc-900 text-zinc-400 hover:text-white border-zinc-800'
+                      }`}
+                    >
+                      <div>{ratio.label}</div>
+                      <div className="text-[9px] font-normal opacity-80">{ratio.desc}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-        {/* STEP 3: ACTION BAR / GENERATE BUTTON */}
-        <section className="bg-gradient-to-r from-teal-950/30 via-zinc-900 to-emerald-950/30 rounded-2xl border border-teal-500/30 p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
-          <div className="space-y-1 text-center sm:text-left flex-1">
-            <div className="flex items-center gap-2 justify-center sm:justify-start">
-              <span className="text-sm font-bold text-white">Commercial Setup:</span>
-              <span className="text-sm font-bold text-teal-400">
-                {activeTab === 'fashion' ? `${selectedModel.name} • ${selectedStage.name}` : activeTab === 'vehicle' ? selectedCarShowroom.name : selectedBackdrop.titleEn}
-              </span>
-              <span className="text-xs text-zinc-400 font-mono">({aspectRatio})</span>
+              {/* Lighting Style */}
+              <div className="space-y-1.5">
+                <span className="text-xs text-zinc-400 font-semibold">Studio Lighting Ambience:</span>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                  {[
+                    { id: 'softbox', label: 'Softbox', icon: Sun },
+                    { id: 'dramatic', label: 'Dramatic', icon: Moon },
+                    { id: 'sunlight', label: 'Sunlight', icon: Sparkles },
+                    { id: 'neon', label: 'Cyber Neon', icon: Zap },
+                  ].map(lit => (
+                    <button
+                      key={lit.id}
+                      type="button"
+                      onClick={() => setLightingStyle(lit.id as any)}
+                      className={`px-2 py-1.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1 border transition-all cursor-pointer ${
+                        lightingStyle === lit.id
+                          ? 'bg-teal-500/20 border-teal-500 text-teal-300'
+                          : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
+                      }`}
+                    >
+                      <span>{lit.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Optional Product Tagline / Offer */}
+              <div className="space-y-1">
+                <span className="text-xs text-zinc-400 font-semibold">Product Name or Promo Theme (Optional):</span>
+                <input
+                  type="text"
+                  placeholder="e.g. Glowing Organic Serum - 50% Off Thingyan Sale"
+                  value={productTagline}
+                  onChange={(e) => setProductTagline(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-teal-500"
+                />
+              </div>
+
+              {/* PRIMARY ACTION BUTTON */}
+              <button
+                type="button"
+                onClick={handleGenerateShoot}
+                disabled={isGenerating || !productPhoto}
+                className={`w-full py-3.5 px-4 rounded-xl font-bold text-sm tracking-wide flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl ${
+                  isGenerating || !productPhoto
+                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+                    : 'bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 shadow-teal-500/25 active:scale-[0.98]'
+                }`}
+              >
+                {isGenerating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
+                    <span>{generationStep} ({generationProgress}%)</span>
+                  </>
+                ) : (
+                  <>
+                    <Zap className="w-4 h-4 fill-slate-950" />
+                    <span>Generate Commercial Shoot (2K HD)</span>
+                    <span className="px-2 py-0.5 rounded-full bg-black/20 text-[11px] font-extrabold">
+                      8 Credits
+                    </span>
+                  </>
+                )}
+              </button>
+
             </div>
-            <p className="text-xs text-zinc-400">
-              Preserves 100% of physical product/clothing identity with realistic ground reflections and optical lighting.
-            </p>
+
           </div>
 
-          <button
-            type="button"
-            onClick={handleGenerateShoot}
-            disabled={isGenerating || !productPhoto}
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 font-black text-sm tracking-wide transition-all shadow-lg shadow-teal-500/25 flex items-center justify-center gap-2 cursor-pointer active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isGenerating ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-                <span>Shooting Product Ad...</span>
-              </>
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4 text-slate-950" />
-                <span>Generate Commercial Photo (8 Credits)</span>
-              </>
-            )}
-          </button>
-        </section>
+          {/* ========================================================= */}
+          {/* RIGHT COLUMN: HERO INTERACTIVE STAGE & RESULTS (7 Cols)   */}
+          {/* ========================================================= */}
+          <div className="lg:col-span-7 space-y-4">
+            
+            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[580px]">
+              
+              {/* Header inside canvas */}
+              <div className="flex items-center justify-between pb-3 border-b border-zinc-800/80 gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse" />
+                  <h3 className="text-sm font-bold text-white tracking-tight">E-Commerce Production Canvas</h3>
+                </div>
 
-        {/* STEP 4: INTERACTIVE BEFORE / AFTER SLIDER */}
-        {generatedImage && (
-          <section className="bg-zinc-900/80 rounded-2xl border border-zinc-800 p-5 sm:p-7 space-y-5 shadow-2xl animate-fade-in">
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                  <span>✨ Finished Commercial Advertisement</span>
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-400 font-semibold border border-teal-500/30">
-                    2K Advertising Grade
-                  </span>
-                </h3>
-                <p className="text-xs text-zinc-400 mt-0.5">Drag slider to compare raw product photo with commercial studio placement.</p>
+                {/* View Mode Switcher */}
+                {generatedImage && (
+                  <div className="flex items-center gap-1 bg-black/50 p-1 rounded-lg border border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('split')}
+                      className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
+                        viewMode === 'split' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Split Slider
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('result')}
+                      className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
+                        viewMode === 'result' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      AI Shoot
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setViewMode('original')}
+                      className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
+                        viewMode === 'original' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      Raw Asset
+                    </button>
+                  </div>
+                )}
               </div>
 
-              {/* Action Buttons */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleDownload}
-                  className="px-3.5 py-1.5 rounded-lg bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download Ad Photo (Clean)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(window.location.href);
-                    setSuccessNotice('Link copied! Share your creation with clients.');
-                  }}
-                  className="p-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white transition-all cursor-pointer"
-                  title="Share"
-                >
-                  <Share2 className="w-3.5 h-3.5" />
-                </button>
+              {/* MAIN STAGE CONTENT */}
+              <div className="py-4 flex-1 flex items-center justify-center">
+                
+                {/* STATE A: GENERATING PROGRESS */}
+                {isGenerating && (
+                  <div className="w-full max-w-md py-12 flex flex-col items-center justify-center text-center space-y-5">
+                    <div className="relative w-24 h-24">
+                      <div className="absolute inset-0 rounded-full border-4 border-teal-500/20 animate-ping" />
+                      <div className="w-24 h-24 rounded-full border-4 border-teal-500 border-t-transparent animate-spin flex items-center justify-center">
+                        <ShoppingBag className="w-8 h-8 text-teal-400 animate-pulse" />
+                      </div>
+                    </div>
+                    <div className="space-y-1.5 w-full">
+                      <p className="text-base font-bold text-white">{generationStep}</p>
+                      <p className="text-xs text-zinc-400">Locking product geometry & calculating surface lighting...</p>
+                      <div className="w-full bg-zinc-800 rounded-full h-2 mt-3 overflow-hidden">
+                        <div
+                          className="bg-gradient-to-r from-teal-500 to-emerald-400 h-full rounded-full transition-all duration-300"
+                          style={{ width: `${generationProgress}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* STATE B: GENERATED RESULT WITH SPLIT COMPARISON SLIDER */}
+                {!isGenerating && generatedImage && productPhoto && (
+                  <div className="w-full max-w-lg mx-auto space-y-3">
+                    <div
+                      ref={sliderContainerRef}
+                      onMouseMove={handleMouseMove}
+                      onTouchMove={handleTouchMove}
+                      onMouseUp={() => setIsDraggingSlider(false)}
+                      onTouchEnd={() => setIsDraggingSlider(false)}
+                      className="relative aspect-[4/5] w-full rounded-2xl overflow-hidden border-2 border-teal-500/60 shadow-2xl select-none cursor-ew-resize bg-black"
+                    >
+                      {/* View Mode: Original Only */}
+                      {viewMode === 'original' && (
+                        <img src={productPhoto} alt="Original Product" className="w-full h-full object-cover" />
+                      )}
+
+                      {/* View Mode: Result Only */}
+                      {viewMode === 'result' && (
+                        <img src={generatedImage} alt="AI Commercial Shoot" className="w-full h-full object-cover" />
+                      )}
+
+                      {/* View Mode: Interactive Split Slider */}
+                      {viewMode === 'split' && (
+                        <>
+                          {/* Right Layer: Generated Commercial Photo */}
+                          <img
+                            src={generatedImage}
+                            alt="AI Commercial Output"
+                            className="absolute inset-0 w-full h-full object-cover"
+                          />
+
+                          {/* Left Layer: User Original Product Clipped */}
+                          <div
+                            className="absolute inset-y-0 left-0 overflow-hidden"
+                            style={{ width: `${sliderPosition}%` }}
+                          >
+                            <img
+                              src={productPhoto}
+                              alt="Raw Product Asset"
+                              className="absolute inset-0 w-full h-full object-cover"
+                              style={{ width: sliderContainerRef.current?.clientWidth || '100%' }}
+                            />
+                            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-black/20" />
+                          </div>
+
+                          {/* Split Handle Divider Line */}
+                          <div
+                            onMouseDown={() => setIsDraggingSlider(true)}
+                            onTouchStart={() => setIsDraggingSlider(true)}
+                            style={{ left: `${sliderPosition}%` }}
+                            className="absolute inset-y-0 w-1 bg-teal-400 cursor-ew-resize shadow-[0_0_15px_rgba(45,212,191,0.8)] flex items-center justify-center -translate-x-1/2"
+                          >
+                            <div className="w-8 h-8 rounded-full bg-teal-400 text-slate-950 flex items-center justify-center shadow-lg font-black text-[10px]">
+                              ⇄
+                            </div>
+                          </div>
+
+                          {/* Floating Labels */}
+                          <div className="absolute top-3 left-3 px-2 py-1 rounded-md bg-black/70 backdrop-blur-md text-[10px] font-bold text-white border border-white/10 pointer-events-none">
+                            Raw Product Asset
+                          </div>
+                          <div className="absolute top-3 right-3 px-2 py-1 rounded-md bg-teal-500/90 text-[10px] font-extrabold text-slate-950 shadow-md pointer-events-none">
+                            AI Commercial Shoot (2K)
+                          </div>
+                        </>
+                      )}
+                    </div>
+
+                    <p className="text-center text-[11px] text-zinc-400">
+                      Drag slider left/right to compare original raw asset with commercial studio output
+                    </p>
+                  </div>
+                )}
+
+                {/* STATE C: IDLE EMPTY CANVAS WITH TARGET BACKDROP PROJECTION */}
+                {!isGenerating && !generatedImage && (
+                  <div className="w-full max-w-md py-6 text-center space-y-4">
+                    <div className="relative aspect-[4/5] w-64 mx-auto rounded-2xl overflow-hidden border border-zinc-800 shadow-xl group">
+                      <img
+                        src={selectedBackdrop.previewUrl}
+                        alt={selectedBackdrop.nameEn}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent flex flex-col justify-end p-4 text-left">
+                        <span className="inline-block self-start px-2 py-0.5 rounded text-[10px] font-extrabold bg-teal-500/90 text-slate-950 mb-1">
+                          {selectedBackdrop.tag}
+                        </span>
+                        <h4 className="text-sm font-bold text-white">{selectedBackdrop.nameEn}</h4>
+                        <p className="font-myanmar text-xs text-teal-400">{selectedBackdrop.nameMm}</p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <p className="text-sm font-bold text-zinc-300">Ready for Commercial Synthesis</p>
+                      <p className="text-xs text-zinc-500">
+                        Click &quot;Generate Commercial Shoot&quot; on the left deck to create catalog-grade visuals.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
               </div>
-            </div>
 
-            {/* Split Comparison Slider Component */}
-            <div
-              ref={sliderContainerRef}
-              onMouseDown={() => setIsDraggingSlider(true)}
-              onMouseUp={() => setIsDraggingSlider(false)}
-              onMouseLeave={() => setIsDraggingSlider(false)}
-              onMouseMove={handleMouseMove}
-              onTouchMove={handleTouchMove}
-              className="relative aspect-square sm:aspect-[4/3] max-h-[550px] w-full mx-auto rounded-xl overflow-hidden select-none cursor-ew-resize border border-zinc-800 bg-black shadow-2xl"
-            >
-              {/* After (Generated Commercial Photo) */}
-              <img
-                src={generatedImage}
-                alt="Commercial Output"
-                className="absolute inset-0 w-full h-full object-contain pointer-events-none"
-              />
+              {/* ACTION TOOLBAR AT BOTTOM OF CANVAS */}
+              {generatedImage && (
+                <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleDownload}
+                      className="px-3.5 py-2 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-bold text-xs flex items-center gap-1.5 shadow-md shadow-teal-500/20 cursor-pointer active:scale-95 transition-all"
+                    >
+                      <Download className="w-3.5 h-3.5 stroke-[2.5]" />
+                      <span>Download Clean 2K HD</span>
+                    </button>
 
-              {/* Before (Original Product Photo) clipped */}
-              {productPhoto && (
-                <div
-                  className="absolute inset-0 overflow-hidden pointer-events-none"
-                  style={{ width: `${sliderPosition}%` }}
-                >
-                  <img
-                    src={productPhoto}
-                    alt="Original Product"
-                    className="absolute inset-0 w-full h-full object-contain max-w-none bg-zinc-950"
-                    style={{ width: sliderContainerRef.current ? `${sliderContainerRef.current.clientWidth}px` : '100%' }}
-                  />
-                  <div className="absolute top-3 left-3 px-2 py-0.5 rounded bg-black/70 backdrop-blur-md text-[10px] font-bold text-white uppercase border border-zinc-700">
-                    Original Product
+                    <button
+                      type="button"
+                      onClick={handleCopySalesCaption}
+                      className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-xs flex items-center gap-1.5 border border-zinc-700 cursor-pointer active:scale-95 transition-all"
+                      title="Copy Facebook & TikTok Sales Copy in Burmese"
+                    >
+                      {copiedCaption ? <CheckCheck className="w-3.5 h-3.5 text-teal-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      <span>{copiedCaption ? 'Copied Ad Copy!' : 'Copy Seller Ad Copy (🇲🇲)'}</span>
+                    </button>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {onNavigateToPhotoStudio && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigateToPhotoStudio(selectedBackdrop.promptCue, generatedImage)}
+                        className="px-3 py-2 rounded-xl bg-purple-950/60 hover:bg-purple-900/80 border border-purple-500/40 text-purple-300 font-semibold text-xs flex items-center gap-1.5 cursor-pointer active:scale-95 transition-all"
+                      >
+                        <Wand2 className="w-3.5 h-3.5 text-purple-400" />
+                        <span>Remix in Pro Studio</span>
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleGenerateShoot}
+                      disabled={isGenerating}
+                      className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 hover:text-white font-semibold text-xs flex items-center gap-1.5 border border-zinc-700 cursor-pointer active:scale-95 transition-all"
+                      title="Generate another lighting or angle variation"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Variation</span>
+                    </button>
                   </div>
                 </div>
               )}
 
-              {/* After Badge */}
-              <div className="absolute top-3 right-3 px-2 py-0.5 rounded bg-teal-500/90 text-slate-950 text-[10px] font-extrabold uppercase shadow-md pointer-events-none">
-                AI Commercial Shoot
-              </div>
-
-              {/* Divider Line */}
-              <div
-                className="absolute top-0 bottom-0 w-1 bg-white shadow-[0_0_12px_rgba(255,255,255,0.8)] pointer-events-none"
-                style={{ left: `${sliderPosition}%` }}
-              >
-                <div className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-slate-950 flex items-center justify-center shadow-lg font-bold text-xs pointer-events-none">
-                  ↔
-                </div>
-              </div>
             </div>
-          </section>
-        )}
+
+          </div>
+
+        </div>
 
       </main>
+
     </div>
   );
 };

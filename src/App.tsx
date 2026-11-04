@@ -732,6 +732,7 @@ export default function App() {
                   setActiveMainSection('portal');
                   setActiveView('portal');
                 }}
+                onNavigateToSection={handleSelectMainSection}
                 onOpenProfile={() => setIsUserDashboardOpen(true)}
                 onNavigateToPhotoStudio={(prompt, photo) => {
                   setPhotoStudioInitialPrompt(prompt);
@@ -749,7 +750,14 @@ export default function App() {
                   setActiveMainSection('portal');
                   setActiveView('portal');
                 }}
+                onNavigateToSection={handleSelectMainSection}
                 onOpenProfile={() => setIsUserDashboardOpen(true)}
+                onNavigateToPhotoStudio={(prompt, photo) => {
+                  setPhotoStudioInitialPrompt(prompt);
+                  if (photo) setPhotoStudioInitialRefPhoto(photo);
+                  setActiveMainSection('photo-prompt');
+                  setActiveView('photo-prompt-studio');
+                }}
               />
             )}
 
