@@ -604,6 +604,53 @@ async function runTestSuite() {
     hairSuccess.data?.processed_image_url.length > 0
   );
 
+  // 13. Commercial Product Ad Generation Pipeline (/api/generate-ad & /api/generate-copy)
+  console.log('\n--- 13. Commercial Product Ad Generation Pipeline ---');
+  const { buildFluxProductAdPrompt, buildDeterministicMyanmarCopy } = await import('./src/services/commercialProductAdPipeline');
+
+  const fluxPrompt = buildFluxProductAdPrompt({
+    image_url: dummyImg,
+    stage_id: 'carrara-marble',
+    product_name: 'Shwe Glow Serum',
+    campaign_goal: 'High-impact conversion focus'
+  });
+  assert('buildFluxProductAdPrompt injects Carrara White Marble Podium and label preservation lock',
+    fluxPrompt.includes('Carrara white marble') &&
+    fluxPrompt.includes('100% LABEL & GEOMETRY LOCK')
+  );
+
+  const deterministicCopy = buildDeterministicMyanmarCopy({
+    product_name: 'Shwe Glow Serum',
+    selling_points: ['၇ ရက်အတွင်း အသားအရေ ကြည်လင်စေသည်'],
+    price: '၂၅,၀၀၀ ကျပ်',
+    promo_badge: '🔥 HOT SALE',
+    shop_info: '09-799-888-777'
+  });
+  assert('buildDeterministicMyanmarCopy generates Burmese promoPost, tiktokScript, and boostingStrategy',
+    deterministicCopy.promoPost.includes('Shwe Glow Serum') &&
+    deterministicCopy.tiktokScript.includes('[0:00 - 0:03]') &&
+    Array.isArray(deterministicCopy.boostingStrategy.recommendedInterests) &&
+    deterministicCopy.boostingStrategy.recommendedInterests.length > 0
+  );
+
+  const adMissingImg = await requestApi('POST', '/api/generate-ad', { stage_id: 'carrara-marble' });
+  assert('POST /api/generate-ad rejects missing image_url with 400',
+    adMissingImg.status === 400 && adMissingImg.data?.success === false
+  );
+
+  const copyRes = await requestApi('POST', '/api/generate-copy', {
+    product_name: 'Lotus Silk Lipstick',
+    category_label: 'Cosmetics & Skincare',
+    price_tag: '၁၈,၅၀၀ ကျပ်'
+  });
+  assert('POST /api/generate-copy returns Burmese marketing copy and boostingStrategy',
+    copyRes.status === 200 &&
+    copyRes.data?.success === true &&
+    typeof copyRes.data?.promoPost === 'string' &&
+    typeof copyRes.data?.tiktokScript === 'string' &&
+    !!copyRes.data?.boostingStrategy
+  );
+
   // Summary
   console.log(`\n========================================`);
   console.log(`Test Results: ${passed} Passed, ${failed} Failed`);

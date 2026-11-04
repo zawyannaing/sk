@@ -12,6 +12,7 @@ import convert from "heic-convert";
 import { buildComprehensiveMasterPrompt } from "./src/utils/promptBuilder";
 import { config as hfConfig, higgsfield } from "@higgsfield/client/v2";
 import { handleSkinRetouch, handleVirtualMakeup, handleHairTransform } from "./src/services/falImageEnhanceService";
+import { handleGenerateProductAd, handleGenerateMarketingCopy } from "./src/services/commercialProductAdPipeline";
 
 dotenv.config();
 
@@ -4894,6 +4895,10 @@ Key Selling Points: ${Array.isArray(sellingPoints) ? sellingPoints.join(", ") : 
 app.post("/api/ai/skin-retouch", handleSkinRetouch);
 app.post("/api/ai/virtual-makeup", handleVirtualMakeup);
 app.post("/api/ai/hair-transform", handleHairTransform);
+
+// Commercial Product Ad Generation Pipeline Endpoints (Fal.ai Flux.1 Dev + OpenRouter Copywriting)
+app.post("/api/generate-ad", handleGenerateProductAd);
+app.post("/api/generate-copy", handleGenerateMarketingCopy);
 
 // Video Generation API Endpoint (Higgsfield Seedance 2.5 / Kling integration)
 app.post("/api/generate-video", async (req, res) => {

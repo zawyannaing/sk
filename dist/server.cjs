@@ -2018,6 +2018,287 @@ async function handleHairTransform(req, res) {
   }
 }
 
+// src/services/commercialProductAdPipeline.ts
+var import_client2 = require("@fal-ai/client");
+var STAGE_PROMPTS = {
+  "carrara-marble": "placed gracefully on a pristine geometric Carrara white marble slab podium, soft directional daylight, delicate organic botanical leaf shadows in background, ultra-clean high-end luxury cosmetics commercial",
+  "water-splash": "emerging out of crystal-clear turquoise shallow water with dynamic high-speed water splash droplets frozen in mid-air, caustic sunlight reflections, refreshing hydrating skincare advertisement",
+  "pure-white-studio": "pure seamless 100% white infinity cyclorama background, balanced softbox studio lighting, crisp contact shadow underneath, professional Amazon and Shopee catalog standard",
+  "natural-teakwood": "resting on textured raw Burmese golden teakwood table, warm golden hour sunbeams casting long soft shadows, blurred green tropical monstera foliage background",
+  "hand-manicure-studio": "delicately held by a graceful, well-manicured Asian female hand with natural skin texture, clean pastel sunlit vanity background with soft bokeh, showing realistic scale and grip without covering brand label",
+  "hand-sunlit-garden": "held naturally in a slender model hand raised slightly toward warm golden-hour sunlight, lush blurred green botanical garden background with dreamy sun flare",
+  "jewelry-emerald-velvet": "resting on opulent deep emerald-green velvet jewelry cushion with subtle gold trim, razor-sharp macro studio lighting creating dazzling prismatic starlight dispersion on gemstones and 24K gold surfaces",
+  "jewelry-black-mirror": "placed on reflective black obsidian mirror surface with crisp mirror reflection below, warm golden rim lighting highlighting intricate goldsmith filigree and gemstone clarity"
+};
+function buildFluxProductAdPrompt(req) {
+  const stageCue = req.stage_prompt || req.stage_id && STAGE_PROMPTS[req.stage_id] || STAGE_PROMPTS["carrara-marble"];
+  const propsCue = Array.isArray(req.surrounding_props) && req.surrounding_props.length > 0 ? `Surrounded by ${req.surrounding_props.join(", ")}.` : "";
+  const colorCue = req.color_theme ? `Color harmony: ${req.color_theme}.` : "";
+  const goalCue = req.campaign_goal ? `Visual mood for ${req.campaign_goal}.` : "";
+  const intentionCue = req.custom_intention ? `Context: ${req.custom_intention}.` : "";
+  return [
+    `[COMMERCIAL PRODUCT ADVERTISING PHOTOGRAPH - 100% LABEL & GEOMETRY LOCK]:`,
+    `Showcase the exact physical product "${req.product_name || "Hero Product"}" from the reference image as the central hero subject.`,
+    `Preserve 100% of the original bottle/packaging geometry, brand logo typography, label text, colors, and surface materials without distortion.`,
+    `Stage & Environment: ${stageCue}.`,
+    propsCue,
+    colorCue,
+    goalCue,
+    intentionCue,
+    `Photorealistic ground contact shadows, accurate specular reflections, 85mm commercial macro lens, f/2.8, 8k UHD resolution, zero unwanted human faces.`
+  ].filter(Boolean).join(" ");
+}
+async function handleGenerateProductAd(req, res) {
+  const startTime = Date.now();
+  const body = req.body || {};
+  if (!body.image_url || typeof body.image_url !== "string" || !body.image_url.trim()) {
+    return res.status(400).json({
+      success: false,
+      error: "Missing required parameter: image_url is required for product ad generation."
+    });
+  }
+  const structuredPrompt = buildFluxProductAdPrompt(body);
+  const falKey = (body.fal_key || process.env.FAL_KEY || "").trim();
+  const aspectMap = {
+    "1:1": "square_hd",
+    "4:5": "portrait_4_3",
+    "9:16": "portrait_16_9",
+    "16:9": "landscape_16_9"
+  };
+  const imageSize = aspectMap[body.aspect_ratio || "4:5"] || "portrait_4_3";
+  if (falKey) {
+    try {
+      import_client2.fal.config({ credentials: falKey });
+      console.log("[CommercialAdPipeline] Calling fal-ai/flux/dev/image-to-image...");
+      const result = await import_client2.fal.subscribe("fal-ai/flux/dev/image-to-image", {
+        input: {
+          image_url: body.image_url,
+          prompt: structuredPrompt,
+          strength: typeof body.strength === "number" ? body.strength : 0.68,
+          guidance_scale: typeof body.guidance_scale === "number" ? body.guidance_scale : 7.5,
+          num_inference_steps: 28,
+          image_size: imageSize,
+          enable_safety_checker: true
+        },
+        logs: false,
+        pollInterval: 1e3
+      });
+      const generatedUrl = result?.data?.images?.[0]?.url || result?.data?.image?.url || result?.images?.[0]?.url || result?.image?.url;
+      if (generatedUrl) {
+        const responsePayload = {
+          success: true,
+          image_url: generatedUrl,
+          images: [generatedUrl],
+          structured_prompt: structuredPrompt,
+          stage_id: body.stage_id || "carrara-marble",
+          provider: "Fal.ai (fal-ai/flux/dev/image-to-image)",
+          execution_time_ms: Date.now() - startTime
+        };
+        return res.json(responsePayload);
+      }
+    } catch (falErr) {
+      console.warn("[CommercialAdPipeline] Fal.ai notice, delegating to secondary engine:", falErr?.message || falErr);
+    }
+  }
+  try {
+    const dimsMap = {
+      "1:1": { w: 1080, h: 1080 },
+      "4:5": { w: 1080, h: 1350 },
+      "9:16": { w: 1080, h: 1920 },
+      "16:9": { w: 1920, h: 1080 }
+    };
+    const dims = dimsMap[body.aspect_ratio || "4:5"] || dimsMap["4:5"];
+    const seed = Math.floor(Math.random() * 999999);
+    const encodedPrompt = encodeURIComponent(structuredPrompt.substring(0, 380));
+    const fallbackUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=${dims.w}&height=${dims.h}&seed=${seed}&model=flux&nologo=true`;
+    const responsePayload = {
+      success: true,
+      image_url: fallbackUrl,
+      images: [fallbackUrl],
+      structured_prompt: structuredPrompt,
+      stage_id: body.stage_id || "carrara-marble",
+      provider: "Flux.1 Commercial Harmonizer (Fallback)",
+      execution_time_ms: Date.now() - startTime
+    };
+    return res.json(responsePayload);
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || "Failed to generate commercial product ad."
+    });
+  }
+}
+function buildDeterministicMyanmarCopy(body) {
+  const title = body.product_name || "Premium Product";
+  const price = body.price || "45,000 Ks";
+  const oldPrice = body.old_price ? `(\u1019\u1030\u101B\u1004\u103A\u1038\u1008\u1031\u1038 ${body.old_price} \u1019\u103E \u1021\u1011\u1030\u1038\u101C\u103B\u103E\u1031\u102C\u1037\u1008\u1031\u1038)` : "";
+  const badge = body.promo_badge || "\u{1F525} HOT SALE";
+  const shop = body.shop_info || "Page Chat Box (CB)";
+  const goal = body.campaign_goal || "CB \u1019\u103E \u1010\u102D\u102F\u1000\u103A\u101B\u102D\u102F\u1000\u103A\u1021\u1031\u102C\u103A\u1012\u102B\u1010\u1000\u103A\u1005\u1031\u101B\u1014\u103A";
+  const audience = body.target_audience || "\u1019\u103C\u1014\u103A\u1019\u102C\u1010\u1005\u103A\u1014\u102D\u102F\u1004\u103A\u1004\u1036\u101C\u102F\u1036\u1038 \u1021\u1011\u103D\u1031\u1011\u103D\u1031\u101D\u101A\u103A\u101A\u1030\u101E\u1030\u1019\u103B\u102C\u1038";
+  const budget = body.budget_tier || "$15 / Day";
+  const points = Array.isArray(body.selling_points) && body.selling_points.length > 0 ? body.selling_points.map((p) => `\u2022 ${p}`).join("\n") : "\u2022 \u2705 100% Original \u1015\u1005\u1039\u1005\u100A\u103A\u1038\u1021\u1005\u1005\u103A \u1021\u102C\u1019\u1001\u1036\u1001\u103B\u1000\u103A\u1021\u1015\u103C\u100A\u1037\u103A\u1015\u102B\u101D\u1004\u103A\u101E\u100A\u103A\n\u2022 \u{1F69A} \u1021\u102D\u1019\u103A\u1021\u101B\u1031\u102C\u1000\u103A\u1004\u103D\u1031\u1001\u103B\u1031 (COD) \u1005\u1014\u1005\u103A\u1016\u103C\u1004\u1037\u103A \u1005\u102D\u1010\u103A\u1001\u103B\u1005\u103D\u102C \u1019\u103E\u102C\u101A\u1030\u1014\u102D\u102F\u1004\u103A\u101E\u100A\u103A";
+  const intentionLine = body.custom_intention?.trim() ? `
+\u{1F4A1} \u1011\u1030\u1038\u1001\u103C\u102C\u1038\u1001\u103B\u1000\u103A - ${body.custom_intention.trim()}
+` : "";
+  const promoPost = `\u{1F525} ${title} \u2014 ${badge}!
+\u{1F3AF} [${goal} \u1021\u1011\u1030\u1038\u1021\u1005\u102E\u1021\u1005\u1009\u103A]
+\u{1F4B0} \u1015\u101B\u102D\u102F\u1019\u102D\u102F\u1038\u101B\u103E\u1004\u103A\u1038\u1008\u1031\u1038 - ${price} ${oldPrice}
+${intentionLine}
+\u2728 \u1018\u102C\u1000\u103C\u1031\u102C\u1004\u1037\u103A \u101C\u1000\u103A\u1019\u101C\u103D\u103E\u1010\u103A\u1010\u1019\u103A\u1038 \u101D\u101A\u103A\u101A\u1030\u101E\u1004\u1037\u103A\u101E\u101C\u1032?
+${points}
+
+\u{1F465} ${audience} \u1021\u1010\u103D\u1000\u103A \u1021\u1011\u1030\u1038\u101E\u1004\u1037\u103A\u1010\u1031\u102C\u103A\u1015\u103C\u102E\u1038 \u101C\u1000\u103A\u101B\u103E\u102D\u1019\u103E\u102C \u1021\u1031\u102C\u103A\u1012\u102B\u1021\u1019\u103B\u102C\u1038\u1006\u102F\u1036\u1038 \u1010\u1000\u103A\u1014\u1031\u1010\u1032\u1037 \u1015\u1005\u1039\u1005\u100A\u103A\u1038\u101C\u1031\u1038\u1016\u103C\u1005\u103A\u1015\u102B\u1010\u101A\u103A\u101B\u103E\u1004\u103A\u104B
+
+\u{1F4E9} \u1019\u103E\u102C\u101A\u1030\u101C\u102D\u102F\u1015\u102B\u1000 - Comment \u1019\u103E\u102C "Order" \u101E\u102D\u102F\u1037\u1019\u101F\u102F\u1010\u103A "Price" \u101C\u102D\u102F\u1037\u101B\u1031\u1038\u1001\u1032\u1037\u1015\u1031\u1038\u1015\u102B\u104A \u101E\u102D\u102F\u1037\u1019\u101F\u102F\u1010\u103A (${shop}) \u101E\u102D\u102F\u1037 \u1010\u102D\u102F\u1000\u103A\u101B\u102D\u102F\u1000\u103A \u1006\u1000\u103A\u101E\u103D\u101A\u103A\u1019\u103E\u102C\u101A\u1030\u1014\u102D\u102F\u1004\u103A\u1015\u102B\u1015\u103C\u102E\u101B\u103E\u1004\u103A!
+
+#OnlineShopMyanmar #TrendingMyanmar #HotSale #ShowAIStudio #InstockMyanmar`;
+  const storyPost = `\u{1F48E} \u1010\u1005\u103A\u1001\u102B\u101E\u102F\u1036\u1038\u1000\u103C\u100A\u1037\u103A\u101B\u102F\u1036\u1014\u1032\u1037 \u101E\u1018\u1031\u102C\u1000\u103B\u101E\u103D\u102C\u1038\u1005\u1031\u1019\u101A\u1037\u103A "${title}" \u2728
+
+${audience} \u1021\u1010\u103D\u1000\u103A \u1014\u1031\u1037\u1005\u1009\u103A\u1018\u101D\u1019\u103E\u102C \u1021\u101B\u100A\u103A\u1021\u101E\u103D\u1031\u1038\u1000\u1031\u102C\u1004\u103A\u1038\u1015\u103C\u102E\u1038 \u1005\u102D\u1010\u103A\u1001\u103B\u101B\u1010\u1032\u1037 \u1015\u1005\u1039\u1005\u100A\u103A\u1038\u1000\u1031\u102C\u1004\u103A\u1038\u101C\u1031\u1038\u1010\u1005\u103A\u1001\u102F \u101B\u103E\u102C\u1014\u1031\u1010\u101A\u103A\u1006\u102D\u102F\u101B\u1004\u103A\u1010\u1031\u102C\u1037 \u1012\u102E "${title}" \u101C\u1031\u1038\u1000 \u1021\u101E\u1004\u1037\u103A\u1010\u1031\u102C\u103A\u1006\u102F\u1036\u1038\u1015\u102B\u1015\u1032\u104B
+${intentionLine}
+\u{1F31F} \u1021\u1013\u102D\u1000 \u1021\u102C\u1038\u101E\u102C\u1001\u103B\u1000\u103A\u1019\u103B\u102C\u1038 -
+${points}
+
+\u{1F3F7}\uFE0F \u1021\u1011\u1030\u1038\u1008\u1031\u1038\u1014\u103E\u102F\u1014\u103A\u1038 - ${price} ${oldPrice}
+\u{1F4DE} \u1006\u1000\u103A\u101E\u103D\u101A\u103A\u1019\u103E\u102C\u101A\u1030\u101B\u1014\u103A - ${shop}
+
+#QualityFirst #MyanmarOnlineShop #LifestyleMyanmar #Recommended #ShowAI`;
+  const tiktokScript = `\u{1F3AC} [15-Sec TikTok / Reels \u1017\u102E\u1012\u102E\u101A\u102D\u102F \u1021\u101E\u1036\u101E\u103D\u1004\u103A\u1038\u101B\u1014\u103A Script]
+\u{1F3AF} \u101B\u100A\u103A\u101B\u103D\u101A\u103A\u1001\u103B\u1000\u103A: ${goal}
+
+\u23F1\uFE0F [0:00 - 0:03] (Hook - \u1015\u1005\u1039\u1005\u100A\u103A\u1038\u1015\u102F\u1036\u1000\u102D\u102F \u1021\u1014\u102E\u1038\u1000\u1015\u103A\u1015\u103C\u1015\u102B):
+"${audience} \u1010\u102D\u102F\u1037\u101B\u1031! \u101C\u1030\u1019\u1031\u1038\u1021\u101B\u1019\u103A\u1038\u1019\u103B\u102C\u1038\u1014\u1031\u1010\u1032\u1037 ${title} \u101C\u1031\u1038 \u1021\u101E\u1005\u103A\u101B\u1031\u102C\u1000\u103A\u1015\u103C\u102E\u1014\u1031\u102C\u103A!"
+
+\u23F1\uFE0F [0:03 - 0:10] (Body - \u1015\u1005\u1039\u1005\u100A\u103A\u1038\u1021\u102C\u1038\u101E\u102C\u1001\u103B\u1000\u103A\u1015\u103C\u1015\u102B):
+"${body.custom_intention?.trim() || "\u1021\u1015\u103C\u1004\u103A\u1019\u103E\u102C \u1012\u102E\u1007\u102D\u102F\u1004\u103A\u1038\u1014\u1032\u1037 \u1021\u101B\u100A\u103A\u1021\u101E\u103D\u1031\u1038 \u1021\u101B\u1019\u103A\u1038\u101C\u103E\u1015\u102B\u1010\u101A\u103A\u104B"} \u1021\u1001\u102F ${badge} \u1021\u1014\u1031\u1014\u1032\u1037 ${price} ${oldPrice} \u1015\u1032 \u1000\u103B\u101E\u1004\u1037\u103A\u1019\u103E\u102C\u1015\u102B\u104B"
+
+\u23F1\uFE0F [0:10 - 0:15] (Call To Action):
+"\u101C\u1000\u103A\u1000\u103B\u1014\u103A\u1014\u100A\u103A\u1038\u1014\u1031\u1015\u103C\u102E\u1019\u102D\u102F\u1037 \u101C\u102D\u102F\u1001\u103B\u1004\u103A\u1010\u101A\u103A\u1006\u102D\u102F\u101B\u1004\u103A \u1021\u1001\u102F\u1015\u1032 Comment \u1019\u103E\u102C 'Hi' \u101C\u102D\u102F\u1037\u101B\u1031\u1038\u1001\u1032\u1037\u1015\u102B \u101E\u102D\u102F\u1037\u1019\u101F\u102F\u1010\u103A ${shop} \u1000\u102D\u102F \u1010\u102D\u102F\u1000\u103A\u101B\u102D\u102F\u1000\u103A\u1006\u1000\u103A\u101E\u103D\u101A\u103A\u101C\u102D\u102F\u1000\u103A\u1015\u102B\u1014\u1031\u102C\u103A!"
+
+#TikTokShopMyanmar #FYP #ViralProductMyanmar #ShowAIStudio`;
+  const autoReply = `\u{1F4CC} [First Pinned Comment (\u1015\u102D\u102F\u1005\u1037\u103A\u1021\u1031\u102C\u1000\u103A\u1010\u103D\u1004\u103A Pin \u1011\u1031\u102C\u1000\u103A\u1011\u102C\u1038\u101B\u1014\u103A)]
+"\u{1F389} \u101A\u1014\u1031\u1037\u1019\u103E\u102C\u101A\u1030\u101E\u1030 \u1015\u1011\u1019\u1006\u102F\u1036\u1038 (\u1042\u1040) \u1026\u1038\u1021\u1010\u103D\u1000\u103A ${price} ${oldPrice} \u1021\u1011\u1030\u1038\u1008\u1031\u1038\u1014\u103E\u102F\u1014\u103A\u1038\u1016\u103C\u1004\u1037\u103A \u101B\u101B\u103E\u102D\u1015\u102B\u1019\u100A\u103A! \u1021\u1019\u103C\u1014\u103A\u1006\u102F\u1036\u1038 CB \u101E\u102D\u102F\u1037 \u101C\u103E\u1019\u103A\u1038\u1001\u1032\u1037\u1015\u102B\u101B\u103E\u1004\u103A \u{1F4E9}"
+
+\u{1F4AC} [Messenger CB Auto-Reply (\u101D\u101A\u103A\u101E\u1030 CB \u101C\u102C\u1015\u102D\u102F\u1037\u1001\u103B\u102D\u1014\u103A \u1021\u101C\u102D\u102F\u1021\u101C\u103B\u1031\u102C\u1000\u103A\u1015\u103C\u1014\u103A\u1016\u103C\u1031\u101B\u1014\u103A)]
+"\u1019\u1004\u103A\u1039\u1002\u101C\u102C\u1015\u102B\u101B\u103E\u1004\u103A \u{1F64F} ${title} \u1021\u1010\u103D\u1000\u103A \u1005\u102D\u1010\u103A\u101D\u1004\u103A\u1005\u102C\u1038\u1019\u103E\u102F\u1000\u102D\u102F \u1000\u103B\u1031\u1038\u1007\u1030\u1038\u1010\u1004\u103A\u1015\u102B\u1010\u101A\u103A\u104B
+\u{1F4B0} \u1021\u1011\u1030\u1038\u1008\u1031\u1038\u1014\u103E\u102F\u1014\u103A\u1038 - ${price} ${oldPrice}
+${points}
+
+\u1021\u1031\u102C\u103A\u1012\u102B\u1010\u1004\u103A\u101C\u102D\u102F\u1015\u102B\u1000 (\u1041) \u1021\u1019\u100A\u103A (\u1042) \u1016\u102F\u1014\u103A\u1038\u1014\u1036\u1015\u102B\u1010\u103A (\u1043) \u1019\u103C\u102D\u102F\u1037\u1014\u101A\u103A\u1014\u103E\u1004\u1037\u103A \u101C\u102D\u1015\u103A\u1005\u102C \u1015\u102D\u102F\u1037\u1015\u1031\u1038\u1011\u102C\u1038\u1014\u102D\u102F\u1004\u103A\u1015\u102B\u1010\u101A\u103A\u101B\u103E\u1004\u103A\u104B (${shop})"`;
+  return {
+    promoPost,
+    storyPost,
+    tiktokScript,
+    autoReply,
+    boostingStrategy: {
+      objective: "Engagement \u2192 Messaging Apps (Click-to-Messenger)",
+      targetAudienceSummary: `${audience} (Yangon, Mandalay, Naypyidaw, Taunggyi)`,
+      recommendedInterests: ["Online shopping", "Engaged Shoppers", "Cosmetics", "Fashion accessories", "Boutique"],
+      budgetAdvice: `Daily Budget ${budget} \u1000\u102D\u102F 70% New Audience + 30% Page Engagement Retargeting \u1001\u103D\u1032\u104D \u1045 \u101B\u1000\u103A\u1006\u1000\u103A\u1010\u102D\u102F\u1000\u103A Boost \u1015\u102B\u104B`,
+      bestPostingTimeMm: "\u100A\u1014\u1031 6:30 PM \u1019\u103E 10:00 PM \u1021\u1010\u103D\u1004\u103A\u1038 (Myanmar Time)",
+      conversionTipMm: "\u1015\u102F\u1036\u1015\u1031\u102B\u103A\u1010\u103D\u1004\u103A \u1008\u1031\u1038\u1014\u103E\u102F\u1014\u103A\u1038\u1014\u103E\u1004\u1037\u103A \u1015\u101B\u102D\u102F\u1019\u102D\u102F\u1038\u101B\u103E\u1004\u103A\u1038\u1010\u1036\u1006\u102D\u1015\u103A \u1010\u1014\u103A\u1038\u1019\u103C\u1004\u103A\u101B\u101E\u1031\u102C\u1000\u103C\u1031\u102C\u1004\u1037\u103A \u1021\u1019\u103E\u1014\u103A\u1010\u1000\u101A\u103A\u101D\u101A\u103A\u1019\u100A\u1037\u103A Customer \u1019\u103B\u102C\u1038\u101E\u102C CB \u101E\u102D\u102F\u1037 \u1010\u102D\u102F\u1000\u103A\u101B\u102D\u102F\u1000\u103A\u101D\u1004\u103A\u101C\u102C\u1005\u1031\u1015\u102B\u101E\u100A\u103A\u104B"
+    }
+  };
+}
+async function handleGenerateMarketingCopy(req, res) {
+  const startTime = Date.now();
+  const body = req.body || {};
+  if (!body.product_name || typeof body.product_name !== "string" || !body.product_name.trim()) {
+    return res.status(400).json({
+      success: false,
+      error: "Missing required parameter: product_name is required."
+    });
+  }
+  const openRouterKey = (body.api_key || process.env.OPENROUTER_API_KEY || "").trim();
+  const preferredModels = [
+    body.model || "anthropic/claude-3.5-sonnet",
+    "google/gemini-pro-1.5",
+    "google/gemini-2.5-flash",
+    "openai/gpt-4o-mini"
+  ];
+  const systemPrompt = `You are Myanmar's #1 E-Commerce Copywriter and Meta/TikTok Ads Strategist.
+Write natural, high-converting Myanmar Unicode (\u101E\u1010\u103A\u1015\u102F\u1036\u1019\u103E\u1014\u103A\u1019\u103E\u1014\u103A) marketing copy tailored to the product niche.
+Return ONLY a valid JSON object (no markdown fences) with these exact keys:
+{
+  "promoPost": "string (Hard-sell Burmese Facebook post with emojis, hook, bullet points, price, urgency, COD/CB CTA, hashtags)",
+  "storyPost": "string (Burmese storytelling & benefits post building brand trust)",
+  "tiktokScript": "string (15-second TikTok/Reels voiceover script with [0:00-0:03 Hook], [0:03-0:10 Body], [0:10-0:15 CTA] in Burmese)",
+  "autoReply": "string (Burmese Pinned Comment + Messenger CB Auto-Reply template)",
+  "boostingStrategy": {
+    "objective": "string",
+    "targetAudienceSummary": "string",
+    "recommendedInterests": ["string"],
+    "budgetAdvice": "string (in Burmese)",
+    "bestPostingTimeMm": "string (in Burmese)",
+    "conversionTipMm": "string (in Burmese)"
+  }
+}`;
+  const userPayload = `Product Name: ${body.product_name}
+Category/Niche: ${body.category || "product"}
+Sale Price: ${body.price || "45,000 Ks"} (Old Price: ${body.old_price || ""})
+Promo Badge: ${body.promo_badge || "HOT SALE"}
+Shop Info: ${body.shop_info || ""}
+Campaign Goal: ${body.campaign_goal || "CB Direct Orders"}
+Target Audience: ${body.target_audience || "Myanmar Nationwide"}
+Daily Boost Budget: ${body.budget_tier || "$15/Day"}
+Seller Custom Intention: ${body.custom_intention || ""}
+Selling Points: ${Array.isArray(body.selling_points) ? body.selling_points.join(", ") : ""}`;
+  if (openRouterKey) {
+    for (const modelId of preferredModels) {
+      try {
+        const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${openRouterKey}`,
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://showcaremyanmar.com",
+            "X-Title": "SHOW AI Commercial Product Ad Pipeline"
+          },
+          body: JSON.stringify({
+            model: modelId,
+            messages: [
+              { role: "system", content: systemPrompt },
+              { role: "user", content: userPayload }
+            ],
+            temperature: 0.6,
+            response_format: { type: "json_object" }
+          }),
+          signal: AbortSignal.timeout(18e3)
+        });
+        if (response.ok) {
+          const data = await response.json();
+          const rawContent = data?.choices?.[0]?.message?.content?.trim() || "";
+          const cleanedJson = rawContent.replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+          const parsed = JSON.parse(cleanedJson);
+          if (parsed && parsed.promoPost && parsed.tiktokScript) {
+            const defaults = buildDeterministicMyanmarCopy(body);
+            return res.json({
+              success: true,
+              promoPost: parsed.promoPost,
+              storyPost: parsed.storyPost || defaults.storyPost,
+              tiktokScript: parsed.tiktokScript,
+              autoReply: parsed.autoReply || defaults.autoReply,
+              boostingStrategy: parsed.boostingStrategy || defaults.boostingStrategy,
+              provider: `OpenRouter (${modelId})`,
+              execution_time_ms: Date.now() - startTime
+            });
+          }
+        }
+      } catch (err) {
+        console.warn(`[CommercialAdPipeline] OpenRouter (${modelId}) notice:`, err?.message || err);
+      }
+    }
+  }
+  const fallbackCopy = buildDeterministicMyanmarCopy(body);
+  return res.json({
+    success: true,
+    ...fallbackCopy,
+    provider: "SHOW AI Myanmar Copywriting Engine",
+    execution_time_ms: Date.now() - startTime
+  });
+}
+
 // server.ts
 import_node_dns.default.setDefaultResultOrder("ipv4first");
 import_dotenv.default.config();
@@ -6240,6 +6521,8 @@ Key Selling Points: ${Array.isArray(sellingPoints) ? sellingPoints.join(", ") : 
 app.post("/api/ai/skin-retouch", handleSkinRetouch);
 app.post("/api/ai/virtual-makeup", handleVirtualMakeup);
 app.post("/api/ai/hair-transform", handleHairTransform);
+app.post("/api/generate-ad", handleGenerateProductAd);
+app.post("/api/generate-copy", handleGenerateMarketingCopy);
 app.post("/api/generate-video", async (req, res) => {
   try {
     const {

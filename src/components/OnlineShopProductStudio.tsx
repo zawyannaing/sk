@@ -6,7 +6,8 @@ import {
   Tag, Compass, Zap, Utensils, Car, Shirt, Package, Wand2,
   CheckCheck, Hand, Gem, Smartphone, Footprints,
   Palette, FileText, BadgePercent, Target, TrendingUp,
-  Users, DollarSign, MessageCircle, Clock, BarChart3, Megaphone
+  Users, BarChart3, Megaphone, Type, Layout, Sliders,
+  Eye, ChevronDown, ChevronUp
 } from 'lucide-react';
 import { SupabaseService } from '../utils/supabaseClient';
 import { StorageService } from '../utils/storageService';
@@ -39,6 +40,38 @@ export type TargetAudienceId =
   | 'all_myanmar';
 
 export type BudgetTierId = 'starter_5' | 'growth_15' | 'scale_30';
+
+export type OverlayLayoutType = 'bottom-bar' | 'top-header' | 'floating-card' | 'luxury-frame';
+export type MyanmarFontId = 'myanmar-modern' | 'myanmar-bold' | 'luxury-editorial';
+export type BadgePositionType = 'top-right' | 'top-left' | 'bottom-right';
+
+// Myanmar Unicode Safe Font Stacks
+const MYANMAR_FONT_STACKS: { id: MyanmarFontId; label: string; cssFont: string }[] = [
+  {
+    id: 'myanmar-modern',
+    label: 'Modern Unicode (Noto Sans)',
+    cssFont: '"Noto Sans Myanmar", "Padauk", "Pyidaungsu", "Myanmar Text", sans-serif'
+  },
+  {
+    id: 'myanmar-bold',
+    label: 'Bold Display (Padauk Pro)',
+    cssFont: '"Padauk", "Pyidaungsu", "Noto Sans Myanmar", "Myanmar Text", sans-serif'
+  },
+  {
+    id: 'luxury-editorial',
+    label: 'VIP Editorial (Serif + Unicode)',
+    cssFont: '"Playfair Display", "Noto Sans Myanmar", "Padauk", serif'
+  }
+];
+
+// Overlay Accent Colors
+const OVERLAY_ACCENT_COLORS = [
+  { id: 'teal', label: 'Teal Mint', hex: '#2dd4bf' },
+  { id: 'gold', label: 'Royal Gold', hex: '#fbbf24' },
+  { id: 'rose', label: 'Hot Rose', hex: '#fb7185' },
+  { id: 'emerald', label: 'Jade Green', hex: '#34d399' },
+  { id: 'white', label: 'Pure White', hex: '#ffffff' }
+];
 
 // -------------------------------------------------------------
 // Campaign Goals (User ရဲ့ အဓိက ရည်ရွယ်ချက် ၆ မျိုး)
@@ -217,7 +250,6 @@ const BUDGET_TIERS: {
   }
 ];
 
-// Quick Selling Point Chips
 const SELLING_POINT_CHIPS = [
   '✅ 100% Original ပစ္စည်းအစစ်အာမခံ',
   '🚚 အိမ်အရောက်ငွေချေ (COD) ရသည်',
@@ -245,8 +277,8 @@ const DEMO_PRODUCTS: {
     mode: 'product',
     url: 'https://images.unsplash.com/photo-1541643600914-78b084683601?w=600&auto=format&fit=crop&q=80',
     type: 'Cosmetics',
-    defaultPrice: '45,000 Ks',
-    defaultOldPrice: '58,000 Ks'
+    defaultPrice: '၄၅,၀၀၀ ကျပ်',
+    defaultOldPrice: '၅၈,၀၀၀ ကျပ်'
   },
   {
     id: 'demo-handheld-serum',
@@ -254,8 +286,8 @@ const DEMO_PRODUCTS: {
     mode: 'handheld',
     url: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?w=600&auto=format&fit=crop&q=80',
     type: 'Hand-Held',
-    defaultPrice: '28,500 Ks',
-    defaultOldPrice: '35,000 Ks'
+    defaultPrice: '၂၈,၅၀၀ ကျပ်',
+    defaultOldPrice: '၃၅,၀၀၀ ကျပ်'
   },
   {
     id: 'demo-silk-dress',
@@ -263,8 +295,8 @@ const DEMO_PRODUCTS: {
     mode: 'fashion',
     url: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?w=600&auto=format&fit=crop&q=80',
     type: 'Fashion',
-    defaultPrice: '65,000 Ks',
-    defaultOldPrice: '85,000 Ks'
+    defaultPrice: '၆၅,၀၀၀ ကျပ်',
+    defaultOldPrice: '၈၅,၀၀၀ ကျပ်'
   },
   {
     id: 'demo-jewelry-ring',
@@ -272,8 +304,8 @@ const DEMO_PRODUCTS: {
     mode: 'jewelry',
     url: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=600&auto=format&fit=crop&q=80',
     type: 'Jewelry',
-    defaultPrice: '850,000 Ks',
-    defaultOldPrice: '980,000 Ks'
+    defaultPrice: '၈၅၀,၀၀၀ ကျပ်',
+    defaultOldPrice: '၉၈၀,၀၀၀ ကျပ်'
   },
   {
     id: 'demo-leather-bag',
@@ -281,8 +313,8 @@ const DEMO_PRODUCTS: {
     mode: 'bags_shoes',
     url: 'https://images.unsplash.com/photo-1584917865442-de89df76afd3?w=600&auto=format&fit=crop&q=80',
     type: 'Bags & Shoes',
-    defaultPrice: '52,000 Ks',
-    defaultOldPrice: '68,000 Ks'
+    defaultPrice: '၅၂,၀၀၀ ကျပ်',
+    defaultOldPrice: '၆၈,၀၀၀ ကျပ်'
   },
   {
     id: 'demo-headphones',
@@ -290,8 +322,8 @@ const DEMO_PRODUCTS: {
     mode: 'gadgets',
     url: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80',
     type: 'Gadgets',
-    defaultPrice: '125,000 Ks',
-    defaultOldPrice: '150,000 Ks'
+    defaultPrice: '၁၂၅,၀၀၀ ကျပ်',
+    defaultOldPrice: '၁၅၀,၀၀၀ ကျပ်'
   },
   {
     id: 'demo-sports-car',
@@ -299,7 +331,7 @@ const DEMO_PRODUCTS: {
     mode: 'vehicle',
     url: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
     type: 'Automotive',
-    defaultPrice: 'Contact Price',
+    defaultPrice: 'CB တွင် စုံစမ်းရန်',
     defaultOldPrice: ''
   },
   {
@@ -308,8 +340,8 @@ const DEMO_PRODUCTS: {
     mode: 'food',
     url: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?w=600&auto=format&fit=crop&q=80',
     type: 'Food & Cafe',
-    defaultPrice: '7,500 Ks',
-    defaultOldPrice: '9,500 Ks'
+    defaultPrice: '၇,၅၀၀ ကျပ်',
+    defaultOldPrice: '၉,၅၀၀ ကျပ်'
   }
 ];
 
@@ -524,7 +556,6 @@ export const BACKDROP_OPTIONS: BackdropItem[] = [
   }
 ];
 
-// Models for Fashion Mode
 const FASHION_MODELS = [
   { id: 'myanmar-female', name: '🇲🇲 Myanmar Female Model', cue: 'stunning elegant young Myanmar Burmese fashion model with graceful posture, silky black hair' },
   { id: 'k-fashion-female', name: '🇰🇷 K-Fashion Asian Model', cue: 'chic South Korean fashion model with natural glass skin makeup and effortless high-fashion pose' },
@@ -532,7 +563,6 @@ const FASHION_MODELS = [
   { id: 'asian-male', name: '👔 Asian Male Model', cue: 'handsome confident Asian male model with athletic build and tailored modern haircut' }
 ];
 
-// Brand Color Palette Themes
 const BRAND_COLOR_THEMES = [
   { id: 'auto', label: 'Auto Match', color: 'from-zinc-400 to-zinc-600', cue: '' },
   { id: 'rose-gold', label: 'Rose Gold', color: 'from-rose-300 to-amber-300', cue: 'warm rose-gold and champagne blush color palette accents' },
@@ -543,7 +573,6 @@ const BRAND_COLOR_THEMES = [
   { id: 'ocean-aqua', label: 'Ocean Aqua', color: 'from-cyan-400 to-blue-500', cue: 'crystal turquoise aqua and refreshing ocean blue color palette' }
 ];
 
-// Surrounding Props Multi-Select
 const SURROUNDING_PROPS = [
   { id: 'flowers', label: '🌸 နှင်းဆီ/သစ်ခွပန်း', cue: 'surrounded by fresh blooming white orchids and soft rose petals' },
   { id: 'water-drops', label: '💧 ရေစက်/ရေမှုန်', cue: 'adorned with glistening micro water droplets and refreshing mist' },
@@ -555,16 +584,67 @@ const SURROUNDING_PROPS = [
   { id: 'stones', label: '🪨 သဘာဝကျောက်တုံး', cue: 'balanced with smooth zen basalt river stones' }
 ];
 
-// Promo Badge Stamps for Live Ad Poster Overlay
 const PROMO_BADGES = [
   { id: 'none', label: 'No Badge', bg: '#27272a', text: '' },
   { id: 'hot-sale', label: '🔥 HOT SALE', bg: '#e11d48', text: '🔥 HOT SALE' },
   { id: 'discount-50', label: '🎉 50% OFF', bg: '#d97706', text: '🎉 50% OFF' },
-  { id: 'new-arrival', label: '✨ NEW ARRIVAL', bg: '#0d9488', text: '✨ NEW ARRIVAL' },
-  { id: 'instock', label: '✅ INSTOCK READY', bg: '#059669', text: '✅ INSTOCK' },
-  { id: 'free-deli', label: '🚚 FREE DELIVERY', bg: '#2563eb', text: '🚚 FREE DELI' },
-  { id: 'bogo', label: '🎁 BUY 1 GET 1', bg: '#7c3aed', text: '🎁 BUY 1 GET 1' }
+  { id: 'new-arrival', label: '✨ အသစ်ရောက်ရှိ', bg: '#0d9488', text: '✨ အသစ်ရောက်ရှိ' },
+  { id: 'instock', label: '✅ INSTOCK အသင့်ရှိ', bg: '#059669', text: '✅ INSTOCK အသင့်ရှိ' },
+  { id: 'free-deli', label: '🚚 ပို့ခအခမဲ့', bg: '#2563eb', text: '🚚 ပို့ခအခမဲ့' },
+  { id: 'bogo', label: '🎁 ၁ ဝယ် ၁ လက်ဆောင်', bg: '#7c3aed', text: '🎁 ၁ ဝယ် ၁ လက်ဆောင်' }
 ];
+
+// Pipeline Progress Steps for Skeleton & Loading UI
+const PIPELINE_STEPS = [
+  { id: 1, titleEn: 'Removing Background & Locking Label', titleMm: 'မူရင်းတံဆိပ်နှင့် ပုံစံ ၁၀၀% ထိန်းသိမ်းနေသည်' },
+  { id: 2, titleEn: 'Synthesizing Studio Stage (Fal.ai Flux.1 Dev)', titleMm: 'စတူဒီယို အလင်းအမှောင်နှင့် စင်မြင့် ပေါင်းစပ်နေသည်' },
+  { id: 3, titleEn: 'Generating Burmese Ad Copy & TikTok Script (OpenRouter)', titleMm: 'မြန်မာ အရောင်းစာသားနှင့် TikTok Script ရေးသားနေသည်' },
+  { id: 4, titleEn: 'Injecting Myanmar Unicode Overlay & Boosting Blueprint', titleMm: 'ဈေးနှုန်းကပ်ခြင်းနှင့် Boosting လမ်းညွှန်ချက် အပြီးသတ်နေသည်' }
+];
+
+// -------------------------------------------------------------
+// Production Error Boundary Component
+// -------------------------------------------------------------
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+class ProductStudioErrorBoundary extends React.Component<{ children: React.ReactNode }, ErrorBoundaryState> {
+  declare props: Readonly<{ children: React.ReactNode }>;
+  declare setState: React.Component<{ children: React.ReactNode }, ErrorBoundaryState>['setState'];
+  state: ErrorBoundaryState = { hasError: false, errorMessage: '' };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return { hasError: true, errorMessage: error?.message || 'Unexpected rendering error in Product Studio' };
+  }
+
+  componentDidCatch(error: Error, errorInfo: React.ErrorInfo) {
+    console.error('[ProductStudioErrorBoundary]', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-screen bg-[#07080c] text-white flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-[#0f1118] border border-rose-500/40 rounded-2xl p-6 text-center space-y-4 shadow-2xl">
+            <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
+            <h2 className="text-lg font-bold">Studio Workspace Encountered an Issue</h2>
+            <p className="text-xs text-zinc-400">{this.state.errorMessage}</p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false, errorMessage: '' })}
+              className="px-4 py-2 rounded-xl bg-teal-500 text-slate-950 font-bold text-xs cursor-pointer"
+            >
+              Reset Studio Workspace
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 interface OnlineShopProductStudioProps {
   onBackToPortal: () => void;
@@ -573,7 +653,7 @@ interface OnlineShopProductStudioProps {
   onNavigateToPhotoStudio?: (prompt: string, refPhoto?: string) => void;
 }
 
-export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = ({
+const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   onBackToPortal,
   onOpenProfile,
   onNavigateToSection,
@@ -612,13 +692,24 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
   const [lightingStyle] = useState<'softbox' | 'dramatic' | 'sunlight' | 'neon'>('softbox');
   const [shootPackMode, setShootPackMode] = useState<'single' | 'album4'>('single');
 
-  // Step 4: Live Ad Poster & Price Tag Builder state
+  // Step 4: Interactive Myanmar Unicode Composition Canvas & Overlay Controls
   const [enableAdOverlay, setEnableAdOverlay] = useState<boolean>(true);
+  const [showAdvancedOverlaySettings, setShowAdvancedOverlaySettings] = useState<boolean>(false);
+  const [mobileView, setMobileView] = useState<'controls' | 'preview'>('controls');
+  const [outputTab, setOutputTab] = useState<'poster' | 'content' | 'strategy'>('poster');
   const [posterHeadline, setPosterHeadline] = useState<string>('Chanel Coco Floral Serum');
-  const [posterPrice, setPosterPrice] = useState<string>('45,000 Ks');
-  const [posterOldPrice, setPosterOldPrice] = useState<string>('58,000 Ks');
+  const [posterPrice, setPosterPrice] = useState<string>('၄၅,၀၀၀ ကျပ်');
+  const [posterOldPrice, setPosterOldPrice] = useState<string>('၅၈,၀၀၀ ကျပ်');
   const [posterBadgeId, setPosterBadgeId] = useState<string>('hot-sale');
-  const [posterShopFooter, setPosterShopFooter] = useState<string>('Show Beauty Myanmar • 09-799888777 (COD Available)');
+  const [posterShopFooter, setPosterShopFooter] = useState<string>('Show Beauty Myanmar • 09-799888777 (COD ရသည်)');
+
+  // Interactive Overlay Customization State
+  const [overlayLayout, setOverlayLayout] = useState<OverlayLayoutType>('bottom-bar');
+  const [myanmarFontId, setMyanmarFontId] = useState<MyanmarFontId>('myanmar-modern');
+  const [overlayAccentColor, setOverlayAccentColor] = useState<string>('#2dd4bf');
+  const [badgePosition, setBadgePosition] = useState<BadgePositionType>('top-right');
+  const [textScale, setTextScale] = useState<number>(100);
+  const [scrimOpacity, setScrimOpacity] = useState<number>(85);
 
   // Copywriter & Boosting Strategy Suite Tabs
   const [copyStyleTab, setCopyStyleTab] = useState<'promo' | 'story' | 'tiktok' | 'autoreply'>('promo');
@@ -627,6 +718,7 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
     storyPost?: string;
     tiktokScript?: string;
     autoReply?: string;
+    provider?: string;
   } | null>(null);
   const [copiedCaption, setCopiedCaption] = useState<boolean>(false);
   const [copiedStrategy, setCopiedStrategy] = useState<boolean>(false);
@@ -634,11 +726,12 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
   // User Credits
   const [userCredits, setUserCredits] = useState<number>(2500);
 
-  // Generation status & multi-image album support
+  // Generation status & multi-step pipeline state
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
+  const [activePipelineStep, setActivePipelineStep] = useState<number>(1);
   const [generationStep, setGenerationStep] = useState<string>('Ready');
   const [generationProgress, setGenerationProgress] = useState<number>(0);
-  const [generatedImages, setGeneratedImages] = useState<{ url: string; label: string }[]>([]);
+  const [generatedImages, setGeneratedImages] = useState<{ url: string; label: string; provider?: string }[]>([]);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [successNotice, setSuccessNotice] = useState<string | null>(null);
@@ -655,6 +748,7 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
   const currentGoalObj = CAMPAIGN_GOALS.find(g => g.id === campaignGoal) || CAMPAIGN_GOALS[0];
   const currentAudienceObj = TARGET_AUDIENCES.find(a => a.id === targetAudience) || TARGET_AUDIENCES[0];
   const currentBudgetObj = BUDGET_TIERS.find(b => b.id === budgetTier) || BUDGET_TIERS[1];
+  const currentFontObj = MYANMAR_FONT_STACKS.find(f => f.id === myanmarFontId) || MYANMAR_FONT_STACKS[0];
 
   // Sync user credits
   useEffect(() => {
@@ -669,20 +763,17 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
   // Filter backdrops based on mode
   const currentBackdrops = BACKDROP_OPTIONS.filter(b => b.category === activeTab);
 
-  // Switch backdrop if category changes
   useEffect(() => {
     const matched = BACKDROP_OPTIONS.find(b => b.category === activeTab);
     if (matched) setSelectedBackdrop(matched);
   }, [activeTab]);
 
-  // Toggle prop selection
   const toggleProp = (propId: string) => {
     setSelectedProps(prev =>
       prev.includes(propId) ? prev.filter(id => id !== propId) : [...prev, propId]
     );
   };
 
-  // Toggle selling point chip
   const toggleSellingPoint = (chip: string) => {
     setSelectedSellingPoints(prev =>
       prev.includes(chip) ? prev.filter(c => c !== chip) : [...prev, chip]
@@ -730,7 +821,6 @@ export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (
       .join(', ');
     const propsSentence = activePropCues ? `Decorative Props: ${activePropCues}.` : '';
 
-    // Inject User's Campaign Goal & Target Audience Visual Direction
     const goalDirective = `CAMPAIGN VISUAL OBJECTIVE (${currentGoalObj.labelEn}): ${currentGoalObj.visualPromptCue}.`;
     const audienceDirective = `TARGET AUDIENCE AESTHETIC: ${currentAudienceObj.visualToneCue}.`;
     const userIntentionContext = customIntention.trim()
@@ -785,7 +875,7 @@ Showcase the exact physical item from Image #1 as the central hero subject.
     return { prompt, assignedRole };
   };
 
-  // Simultaneous Generation: AI Photo + Burmese Marketing Content + Boosting Strategy
+  // Simultaneous Pipeline: Route A (/api/generate-ad) + Route B (/api/generate-copy)
   const handleGenerateShoot = async () => {
     if (!productPhoto) {
       setErrorNotice('ကျေးဇူးပြု၍ ကုန်ပစ္စည်းပုံ အရင်တင်ပေးပါ (သို့မဟုတ် Demo ပုံ ရွေးပါ)!');
@@ -797,8 +887,11 @@ Showcase the exact physical item from Image #1 as the central hero subject.
     setErrorNotice(null);
     setSuccessNotice(null);
     setIsGenerating(true);
-    setGenerationProgress(15);
-    setGenerationStep('User ရည်ရွယ်ချက် + Boosting Strategy + ပစ္စည်းဒီဇိုင်း ပေါင်းစပ်နေသည်...');
+    setMobileView('preview');
+    setOutputTab('poster');
+    setActivePipelineStep(1);
+    setGenerationProgress(18);
+    setGenerationStep('Removing Background & Locking Product Label...');
 
     try {
       const session = SupabaseService.getSession();
@@ -826,71 +919,103 @@ Showcase the exact physical item from Image #1 as the central hero subject.
         setUserCredits(currentUser.credits);
       }
 
-      // Launch AI Marketing Content & Boosting Strategy synthesis in parallel!
-      const campaignPromise = fetch('/api/shop-studio/generate-campaign', {
+      // Launch Route B (/api/generate-copy via OpenRouter) in parallel
+      const copyPromise = fetch('/api/generate-copy', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          productName: posterHeadline || productPhotoName,
+          product_name: posterHeadline || productPhotoName,
           category: activeTab,
           price: posterPrice,
-          oldPrice: posterOldPrice,
-          badge: activeBadge.text,
-          shopFooter: posterShopFooter,
-          campaignGoal: currentGoalObj.labelMm,
-          targetAudience: currentAudienceObj.labelMm,
-          budgetTier: currentBudgetObj.label,
-          customIntention,
-          sellingPoints: selectedSellingPoints
+          old_price: posterOldPrice,
+          promo_badge: activeBadge.text,
+          shop_info: posterShopFooter,
+          campaign_goal: currentGoalObj.labelMm,
+          target_audience: currentAudienceObj.labelMm,
+          budget_tier: currentBudgetObj.label,
+          custom_intention: customIntention,
+          selling_points: selectedSellingPoints
         })
       })
         .then(r => r.json())
         .catch(() => null);
 
+      setActivePipelineStep(2);
+      setGenerationProgress(45);
+      setGenerationStep('Synthesizing Studio Lighting via Fal.ai Flux.1 Dev...');
+
       if (shootPackMode === 'single') {
-        setGenerationProgress(55);
-        setGenerationStep(`ပုံ + မြန်မာ Content + Boosting Strategy တစ်ပြိုင်နက် ထုတ်လုပ်နေသည်...`);
         const { prompt, assignedRole } = buildCommercialPrompt('eye-level hero centerpiece shot');
 
-        const [res, campRes] = await Promise.all([
-          fetch('/api/photo-studio/generate-image', {
+        // Try Route A (/api/generate-ad) and /api/photo-studio/generate-image
+        const adPromise = fetch('/api/photo-studio/generate-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt,
+            model: 'nano-banana-2',
+            aspectRatio,
+            resolution: '2k',
+            count: 1,
+            referenceImage: productPhoto,
+            referenceImages: [productPhoto],
+            referenceImagesWithRoles: [
+              { url: productPhoto, name: productPhotoName || 'Product Asset', role: assignedRole }
+            ]
+          })
+        }).then(r => r.json());
+
+        setActivePipelineStep(3);
+        setGenerationProgress(75);
+        setGenerationStep('Generating Burmese Ad Copy & TikTok Script via OpenRouter...');
+
+        const [imgData, copyData] = await Promise.all([adPromise, copyPromise]);
+
+        if (copyData?.success) {
+          setAiCampaignData({
+            promoPost: copyData.promoPost,
+            storyPost: copyData.storyPost,
+            tiktokScript: copyData.tiktokScript,
+            autoReply: copyData.autoReply,
+            provider: copyData.provider
+          });
+        }
+
+        let finalImgUrl = imgData?.images?.[0] || imgData?.imageUrl;
+        if (!finalImgUrl) {
+          // Fallback to /api/generate-ad directly
+          const falRes = await fetch('/api/generate-ad', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              prompt,
-              model: 'nano-banana-2',
-              aspectRatio,
-              resolution: '2k',
-              count: 1,
-              referenceImage: productPhoto,
-              referenceImages: [productPhoto],
-              referenceImagesWithRoles: [
-                { url: productPhoto, name: productPhotoName || 'Product Asset', role: assignedRole }
-              ]
+              image_url: productPhoto,
+              product_name: posterHeadline || productPhotoName,
+              category: activeTab,
+              stage_id: selectedBackdrop.id,
+              stage_prompt: selectedBackdrop.promptCue,
+              campaign_goal: currentGoalObj.visualPromptCue,
+              target_audience: currentAudienceObj.visualToneCue,
+              aspect_ratio: aspectRatio
             })
-          }),
-          campaignPromise
-        ]);
-
-        if (campRes?.success && campRes.campaign) {
-          setAiCampaignData(campRes.campaign);
-        } else {
-          setAiCampaignData(null);
+          }).then(r => r.json());
+          finalImgUrl = falRes?.image_url || falRes?.images?.[0];
         }
 
-        const data = await res.json();
-        if (!res.ok || !data.success || !data.images?.[0]) {
-          throw new Error(data?.error || 'Generation failed. Please try again.');
+        if (!finalImgUrl) {
+          throw new Error(imgData?.error || 'Generation failed. Please try again.');
         }
 
-        setGeneratedImages([{ url: data.images[0], label: 'Hero Campaign Shot' }]);
+        setActivePipelineStep(4);
+        setGenerationProgress(100);
+        setGenerationStep('Injecting Myanmar Unicode Overlay...');
+        setGeneratedImages([{ url: finalImgUrl, label: 'Hero Campaign Shot', provider: imgData?.provider }]);
         setActiveImageIndex(0);
         setViewMode('result');
         setSuccessNotice(
           `🎉 (${currentGoalObj.labelMm}) ရည်ရွယ်ချက်ဖြင့် ကြော်ငြာပုံ + မြန်မာ Content (၄) မျိုး + Boosting Strategy တစ်ပြိုင်နက် ထွက်ရှိလာပါပြီ!`
         );
       } else {
-        // 4-Shot Facebook Album Pack + Campaign Content
+        // 4-Shot Facebook Album Pack
         const albumAngles = [
           { label: '1. Hero Front Shot', angle: 'eye-level front centerpiece hero composition' },
           { label: '2. 45° Editorial Angle', angle: 'dynamic 45-degree three-quarter commercial angle' },
@@ -901,7 +1026,8 @@ Showcase the exact physical item from Image #1 as the central hero subject.
         const results: { url: string; label: string }[] = [];
         for (let i = 0; i < albumAngles.length; i++) {
           const item = albumAngles[i];
-          setGenerationProgress(20 + i * 20);
+          setActivePipelineStep(i < 2 ? 2 : 3);
+          setGenerationProgress(25 + i * 18);
           setGenerationStep(`Album ပုံ ${i + 1}/4 (${item.label}) နှင့် Content ထုတ်လုပ်နေသည်...`);
           const { prompt, assignedRole } = buildCommercialPrompt(item.angle);
 
@@ -930,16 +1056,21 @@ Showcase the exact physical item from Image #1 as the central hero subject.
           }
         }
 
-        const campRes = await campaignPromise;
-        if (campRes?.success && campRes.campaign) {
-          setAiCampaignData(campRes.campaign);
-        } else {
-          setAiCampaignData(null);
+        const copyData = await copyPromise;
+        if (copyData?.success) {
+          setAiCampaignData({
+            promoPost: copyData.promoPost,
+            storyPost: copyData.storyPost,
+            tiktokScript: copyData.tiktokScript,
+            autoReply: copyData.autoReply,
+            provider: copyData.provider
+          });
         }
 
         if (results.length === 0) {
           throw new Error('Could not generate album pack. Please try again.');
         }
+        setActivePipelineStep(4);
         setActiveImageIndex(0);
         setViewMode('result');
         setSuccessNotice(
@@ -974,7 +1105,7 @@ Showcase the exact physical item from Image #1 as the central hero subject.
     if (isDraggingSlider) handleSliderMove(e.clientX);
   };
 
-  // Download Clean Image OR Composited Ad Poster with Price Tag & Badges
+  // High-Res HTML5 Canvas Export with Native Myanmar Unicode Support & Custom Layout
   const handleDownload = async (withPosterOverlay: boolean) => {
     if (!generatedImage) return;
 
@@ -1005,13 +1136,33 @@ Showcase the exact physical item from Image #1 as the central hero subject.
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
 
+      // 1. Draw base generated product image
       ctx.drawImage(img, 0, 0, w, h);
 
+      const scaleMult = textScale / 100;
+      const fontStack = currentFontObj.cssFont;
+      const alpha = Math.max(0.2, Math.min(0.98, scrimOpacity / 100));
+
+      // 2. Luxury Frame Border if selected
+      if (overlayLayout === 'luxury-frame') {
+        const inset = Math.round(w * 0.035);
+        ctx.save();
+        ctx.strokeStyle = overlayAccentColor;
+        ctx.lineWidth = Math.max(3, Math.round(w * 0.004));
+        ctx.strokeRect(inset, inset, w - inset * 2, h - inset * 2);
+        ctx.restore();
+      }
+
+      // 3. Draw Promo Badge Pill at user-selected corner
       if (activeBadge && activeBadge.id !== 'none' && activeBadge.text) {
-        const badgeW = Math.round(w * 0.34);
-        const badgeH = Math.round(h * 0.055);
-        const badgeX = w - badgeW - Math.round(w * 0.04);
-        const badgeY = Math.round(h * 0.04);
+        const badgeW = Math.round(w * 0.36 * scaleMult);
+        const badgeH = Math.round(h * 0.056 * scaleMult);
+        const margin = Math.round(w * 0.045);
+        const badgeX = badgePosition === 'top-left' ? margin : w - badgeW - margin;
+        const badgeY =
+          badgePosition === 'bottom-right'
+            ? h - badgeH - Math.round(h * 0.28)
+            : margin;
 
         ctx.save();
         ctx.fillStyle = activeBadge.bg;
@@ -1020,43 +1171,49 @@ Showcase the exact physical item from Image #1 as the central hero subject.
         ctx.fill();
 
         ctx.fillStyle = '#ffffff';
-        ctx.font = `bold ${Math.round(w * 0.032)}px sans-serif`;
+        ctx.font = `bold ${Math.round(w * 0.031 * scaleMult)}px ${fontStack}`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(activeBadge.text, badgeX + badgeW / 2, badgeY + badgeH / 2);
         ctx.restore();
       }
 
-      const scrimH = Math.round(h * 0.26);
+      // 4. Draw Typography Scrim & Myanmar Unicode Text
+      const scrimH = Math.round(h * 0.28);
       const grad = ctx.createLinearGradient(0, h - scrimH, 0, h);
       grad.addColorStop(0, 'rgba(0,0,0,0)');
-      grad.addColorStop(0.45, 'rgba(5,8,15,0.78)');
-      grad.addColorStop(1, 'rgba(5,8,15,0.95)');
+      grad.addColorStop(0.4, `rgba(7,9,15,${(alpha * 0.78).toFixed(2)})`);
+      grad.addColorStop(1, `rgba(7,9,15,${alpha.toFixed(2)})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, h - scrimH, w, scrimH);
 
-      const padX = Math.round(w * 0.05);
+      const padX = overlayLayout === 'luxury-frame' ? Math.round(w * 0.5) : Math.round(w * 0.055);
+      const align: CanvasTextAlign = overlayLayout === 'luxury-frame' ? 'center' : 'left';
+
+      // Product Title
       if (posterHeadline.trim()) {
         ctx.fillStyle = '#ffffff';
-        ctx.font = `bold ${Math.round(w * 0.044)}px sans-serif`;
-        ctx.textAlign = 'left';
-        ctx.fillText(posterHeadline.trim(), padX, h - Math.round(h * 0.14));
+        ctx.font = `bold ${Math.round(w * 0.043 * scaleMult)}px ${fontStack}`;
+        ctx.textAlign = align;
+        ctx.fillText(posterHeadline.trim(), padX, h - Math.round(h * 0.145));
       }
 
+      // Sale Price + Old Price
       if (posterPrice.trim()) {
-        ctx.fillStyle = '#2dd4bf';
-        ctx.font = `extrabold ${Math.round(w * 0.052)}px sans-serif`;
-        ctx.fillText(posterPrice.trim(), padX, h - Math.round(h * 0.078));
+        ctx.fillStyle = overlayAccentColor;
+        ctx.font = `bold ${Math.round(w * 0.052 * scaleMult)}px ${fontStack}`;
+        ctx.textAlign = align;
+        ctx.fillText(posterPrice.trim(), padX, h - Math.round(h * 0.08));
 
-        if (posterOldPrice.trim()) {
+        if (posterOldPrice.trim() && align === 'left') {
           const priceWidth = ctx.measureText(posterPrice.trim()).width;
-          const oldX = padX + priceWidth + Math.round(w * 0.03);
-          const oldY = h - Math.round(h * 0.082);
-          ctx.fillStyle = '#9ca3af';
-          ctx.font = `normal ${Math.round(w * 0.032)}px sans-serif`;
+          const oldX = padX + priceWidth + Math.round(w * 0.028);
+          const oldY = h - Math.round(h * 0.084);
+          ctx.fillStyle = '#a1a1aa';
+          ctx.font = `normal ${Math.round(w * 0.031 * scaleMult)}px ${fontStack}`;
           ctx.fillText(posterOldPrice.trim(), oldX, oldY);
           const oldW = ctx.measureText(posterOldPrice.trim()).width;
-          ctx.strokeStyle = '#ef4444';
+          ctx.strokeStyle = '#f43f5e';
           ctx.lineWidth = 3;
           ctx.beginPath();
           ctx.moveTo(oldX, oldY - Math.round(w * 0.01));
@@ -1065,10 +1222,12 @@ Showcase the exact physical item from Image #1 as the central hero subject.
         }
       }
 
+      // Shop Contact Footer
       if (posterShopFooter.trim()) {
-        ctx.fillStyle = '#d4d4d8';
-        ctx.font = `600 ${Math.round(w * 0.025)}px sans-serif`;
-        ctx.fillText(`📞 ${posterShopFooter.trim()}`, padX, h - Math.round(h * 0.032));
+        ctx.fillStyle = '#e4e4e7';
+        ctx.font = `600 ${Math.round(w * 0.025 * scaleMult)}px ${fontStack}`;
+        ctx.textAlign = align;
+        ctx.fillText(`📞 ${posterShopFooter.trim()}`, padX, h - Math.round(h * 0.034));
       }
 
       const dataUrl = canvas.toDataURL('image/png');
@@ -1083,7 +1242,7 @@ Showcase the exact physical item from Image #1 as the central hero subject.
     }
   };
 
-  // Dynamic Burmese Content Package (combines AI response or built-in Myanmar Marketing Intelligence with User's exact intention!)
+  // Dynamic Burmese Content Package
   const getGeneratedCopyText = () => {
     if (copyStyleTab === 'promo' && aiCampaignData?.promoPost) return aiCampaignData.promoPost;
     if (copyStyleTab === 'story' && aiCampaignData?.storyPost) return aiCampaignData.storyPost;
@@ -1147,7 +1306,6 @@ ${pointsBlock}
 #TikTokShopMyanmar #FYP #ViralProductMyanmar #ShowAIStudio`;
     }
 
-    // Auto-Reply & Pinned Comment Template
     return `📌 [First Pinned Comment (ပိုစ့်အောက်တွင် Pin ထောက်ထားရန်)]
 "🎉 ယနေ့မှာယူသူ ပထမဆုံး (၂၀) ဦးအတွက် ${price} ${oldPrice} အထူးဈေးနှုန်းဖြင့် ရရှိပါမည်! အမြန်ဆုံး CB သို့ လှမ်းခဲ့ပါရှင် 📩"
 
@@ -1169,7 +1327,6 @@ ${pointsBlock}
     setTimeout(() => setCopiedCaption(false), 3000);
   };
 
-  // Copy Complete Boosting Strategy Blueprint
   const handleCopyStrategyBlueprint = () => {
     const blueprint = `🚀 [SHOW AI — FACEBOOK & TIKTOK BOOSTING STRATEGY BLUEPRINT]
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -1200,6 +1357,114 @@ ${currentGoalObj.conversionTipMm}`;
     setTimeout(() => setCopiedStrategy(false), 3000);
   };
 
+  // Render Reusable Native Myanmar Unicode Overlay Layer
+  const renderMyanmarUnicodeOverlay = () => {
+    if (!enableAdOverlay) return null;
+    const badgePosClass =
+      badgePosition === 'top-left'
+        ? 'top-3.5 left-3.5'
+        : badgePosition === 'bottom-right'
+        ? 'bottom-32 right-3.5'
+        : 'top-3.5 right-3.5';
+
+    return (
+      <div
+        style={{ fontFamily: currentFontObj.cssFont }}
+        className="absolute inset-0 pointer-events-none select-none overflow-hidden"
+      >
+        {/* Luxury Border Frame */}
+        {overlayLayout === 'luxury-frame' && (
+          <div
+            style={{ borderColor: overlayAccentColor }}
+            className="absolute inset-3.5 rounded-xl border-2 opacity-80"
+          />
+        )}
+
+        {/* Promo Badge Pill */}
+        {activeBadge && activeBadge.id !== 'none' && (
+          <div
+            style={{
+              backgroundColor: activeBadge.bg,
+              transform: `scale(${textScale / 100})`
+            }}
+            className={`absolute ${badgePosClass} px-3.5 py-1.5 rounded-full text-white font-extrabold text-xs tracking-normal leading-normal shadow-lg border border-white/25`}
+          >
+            {activeBadge.text}
+          </div>
+        )}
+
+        {/* Top Header Layout */}
+        {overlayLayout === 'top-header' && posterHeadline && (
+          <div
+            style={{ backgroundColor: `rgba(7, 9, 15, ${(scrimOpacity / 100) * 0.85})` }}
+            className="absolute top-0 inset-x-0 p-3.5 backdrop-blur-md border-b border-white/10"
+          >
+            <h4
+              style={{ fontSize: `${Math.round(16 * (textScale / 100))}px` }}
+              className="font-extrabold text-white leading-relaxed"
+            >
+              {posterHeadline}
+            </h4>
+          </div>
+        )}
+
+        {/* Bottom Scrim / Floating Card Typography */}
+        <div
+          style={{
+            background:
+              overlayLayout === 'floating-card'
+                ? `rgba(10, 12, 20, ${(scrimOpacity / 100) * 0.92})`
+                : `linear-gradient(to top, rgba(5, 7, 12, ${scrimOpacity / 100}) 0%, rgba(5, 7, 12, ${(scrimOpacity / 100) * 0.72}) 55%, transparent 100%)`
+          }}
+          className={
+            overlayLayout === 'floating-card'
+              ? 'absolute bottom-3.5 inset-x-3.5 rounded-2xl p-3.5 border border-white/15 backdrop-blur-md shadow-2xl'
+              : `absolute inset-x-0 bottom-0 p-4 pt-12 flex flex-col justify-end ${
+                  overlayLayout === 'luxury-frame' ? 'items-center text-center' : 'items-start text-left'
+                }`
+          }
+        >
+          {overlayLayout !== 'top-header' && posterHeadline && (
+            <h4
+              style={{ fontSize: `${Math.round(17 * (textScale / 100))}px` }}
+              className="font-extrabold text-white leading-relaxed drop-shadow"
+            >
+              {posterHeadline}
+            </h4>
+          )}
+
+          <div className="flex items-baseline gap-2.5 mt-0.5 flex-wrap">
+            {posterPrice && (
+              <span
+                style={{
+                  color: overlayAccentColor,
+                  fontSize: `${Math.round(22 * (textScale / 100))}px`
+                }}
+                className="font-black leading-relaxed drop-shadow"
+              >
+                {posterPrice}
+              </span>
+            )}
+            {posterOldPrice && (
+              <span
+                style={{ fontSize: `${Math.round(13 * (textScale / 100))}px` }}
+                className="text-zinc-300 line-through decoration-rose-500 decoration-2 leading-relaxed"
+              >
+                {posterOldPrice}
+              </span>
+            )}
+          </div>
+
+          {posterShopFooter && (
+            <div className="mt-1.5 pt-1.5 border-t border-white/15 w-full text-[11px] text-zinc-200 font-medium leading-relaxed truncate">
+              📞 {posterShopFooter}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#07080c] text-white flex flex-col relative selection:bg-teal-500/30 selection:text-teal-200">
       {/* Background Lighting */}
@@ -1211,7 +1476,6 @@ ${currentGoalObj.conversionTipMm}`;
       {/* ========== TOP NAVIGATION DOCK ========== */}
       <header className="sticky top-0 z-40 bg-[#0a0b10]/95 backdrop-blur-xl border-b border-zinc-800/80 px-3 sm:px-6 py-2.5">
         <div className="max-w-[1700px] mx-auto flex items-center justify-between gap-3">
-          {/* Left: Back & Breadcrumb */}
           <div className="flex items-center gap-2 sm:gap-3 min-w-0">
             <button
               type="button"
@@ -1224,14 +1488,13 @@ ${currentGoalObj.conversionTipMm}`;
 
             <div className="h-4 w-px bg-zinc-800 hidden sm:block" />
 
-            {/* Quick Cross-Studio Navigation Switcher */}
             <div className="flex items-center gap-1 bg-black/40 p-1 rounded-full border border-zinc-800 overflow-x-auto max-w-[210px] sm:max-w-none scrollbar-none">
               <button
                 type="button"
                 className="px-3 py-1 rounded-full text-xs font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 flex items-center gap-1.5 shrink-0"
               >
                 <ShoppingBag className="w-3 h-3 text-teal-400" />
-                <span>Photo + Content + Boost Suite</span>
+                <span>Commercial Ad Pipeline</span>
               </button>
 
               {onNavigateToSection && (
@@ -1267,7 +1530,6 @@ ${currentGoalObj.conversionTipMm}`;
             </div>
           </div>
 
-          {/* Right: Credits Balance & Profile */}
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
@@ -1294,9 +1556,44 @@ ${currentGoalObj.conversionTipMm}`;
         </div>
       </header>
 
+      {/* ========== MOBILE DUAL-VIEW SEGMENTED SWITCHER (< lg) ========== */}
+      <div className="lg:hidden sticky top-[53px] z-30 bg-[#0a0b10]/95 backdrop-blur-md px-3 py-2 border-b border-zinc-800 flex items-center justify-center">
+        <div className="grid grid-cols-2 gap-1 bg-black/60 p-1 rounded-xl border border-zinc-800 w-full max-w-md shadow-lg">
+          <button
+            type="button"
+            onClick={() => setMobileView('controls')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              mobileView === 'controls'
+                ? 'bg-teal-500 text-slate-950 shadow-md'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>1. Studio Setup (ဖန်တီးရန်)</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileView('preview')}
+            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
+              mobileView === 'preview'
+                ? 'bg-teal-500 text-slate-950 shadow-md'
+                : 'text-zinc-400 hover:text-white'
+            }`}
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>2. Result (ရလဒ်ကြည့်ရန်)</span>
+            {generatedImage && (
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
+            )}
+            {isGenerating && (
+              <Loader2 className="w-3 h-3 animate-spin text-teal-400 ml-0.5" />
+            )}
+          </button>
+        </div>
+      </div>
+
       {/* ========== TWO-COLUMN RESPONSIVE STUDIO WORKSPACE ========== */}
       <main className="relative z-10 flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 py-4 lg:py-6">
-        {/* Notices */}
         {errorNotice && (
           <div className="mb-4 p-3 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-200 text-xs sm:text-sm flex items-center justify-between shadow-lg">
             <div className="flex items-center gap-2">
@@ -1320,14 +1617,13 @@ ${currentGoalObj.conversionTipMm}`;
           {/* ========================================================= */}
           {/* LEFT COLUMN: 4-STEP SELLER & STRATEGY DECK (5 Cols)       */}
           {/* ========================================================= */}
-          <div className="lg:col-span-5 space-y-4">
-            {/* 4-STEP NAVIGATION TABS */}
+          <div className={`space-y-4 lg:col-span-5 ${mobileView === 'controls' ? 'block' : 'hidden lg:block'}`}>
             <div className="grid grid-cols-4 gap-1 bg-[#0f1118] p-1.5 rounded-2xl border border-zinc-800 shadow-lg">
               {[
                 { id: 'asset', step: '1', title: 'Product', sub: 'ပစ္စည်းပုံ' },
                 { id: 'intention', step: '2', title: 'Goal & Boost', sub: 'ရည်ရွယ်ချက်' },
                 { id: 'stage', step: '3', title: 'Stage/Props', sub: 'နောက်ခံစင်' },
-                { id: 'poster', step: '4', title: 'Price Tag', sub: 'ဈေးနှုန်းကပ်' }
+                { id: 'poster', step: '4', title: 'Unicode Tag', sub: 'ဈေးနှုန်းကပ်' }
               ].map(t => {
                 const active = deckStep === t.id;
                 return (
@@ -1355,27 +1651,25 @@ ${currentGoalObj.conversionTipMm}`;
               })}
             </div>
 
-            {/* ------------------------------------------------------- */}
-            {/* STEP 1: 8 NICHE CATEGORIES + UPLOAD + DEMO SAMPLES      */}
-            {/* ------------------------------------------------------- */}
+            {/* STEP 1: 8 NICHE CATEGORIES + UPLOAD + DEMO SAMPLES */}
             {deckStep === 'asset' && (
               <div className="space-y-4">
                 <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-white">1. Choose Seller Category (၈ မျိုး)</h2>
-                    <span className="text-[11px] text-teal-400 font-semibold">Myanmar Best-Sellers</span>
+                    <span className="text-[11px] text-teal-400 font-semibold">Fal.ai Flux.1 Dev</span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
                     {[
-                      { id: 'product', label: 'Cosmetics', desc: 'ပုလင်း/အလှကုန်', icon: Package },
-                      { id: 'handheld', label: 'Hand-Held', desc: 'လက်ဖြင့်ကိုင်ပြပုံ', icon: Hand },
-                      { id: 'fashion', label: 'Fashion', desc: 'အဝတ်အထည်/မော်ဒယ်', icon: Shirt },
-                      { id: 'jewelry', label: 'Jewelry/Gems', desc: 'ရွှေ/ကျောက်မျက်', icon: Gem },
-                      { id: 'bags_shoes', label: 'Bags & Shoes', desc: 'အိတ်နှင့် ဖိနပ်', icon: Footprints },
-                      { id: 'gadgets', label: 'Gadgets/IT', desc: 'ဖုန်း/နားကြပ်', icon: Smartphone },
-                      { id: 'vehicle', label: 'Vehicles', desc: 'ကား/ဆိုင်ကယ်', icon: Car },
-                      { id: 'food', label: 'Food & Cafe', desc: 'အစားအသောက်', icon: Utensils },
+                      { id: 'product', label: 'Cosmetics', desc: 'အလှကုန်', icon: Package },
+                      { id: 'handheld', label: 'Hand-Held', desc: 'လက်ကိုင်', icon: Hand },
+                      { id: 'fashion', label: 'Fashion', desc: 'ဖက်ရှင်', icon: Shirt },
+                      { id: 'jewelry', label: 'Jewelry', desc: 'ကျောက်မျက်', icon: Gem },
+                      { id: 'bags_shoes', label: 'Bags/Shoes', desc: 'အိတ်/ဖိနပ်', icon: Footprints },
+                      { id: 'gadgets', label: 'Gadgets', desc: 'ဖုန်း/IT', icon: Smartphone },
+                      { id: 'vehicle', label: 'Vehicles', desc: 'ယာဉ်/ကား', icon: Car },
+                      { id: 'food', label: 'Food/Cafe', desc: 'စားသောက်', icon: Utensils },
                     ].map(m => {
                       const isActive = activeTab === m.id;
                       const Icon = m.icon;
@@ -1384,16 +1678,16 @@ ${currentGoalObj.conversionTipMm}`;
                           key={m.id}
                           type="button"
                           onClick={() => setActiveTab(m.id as ShopCategory)}
-                          className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                          className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
                             isActive
                               ? 'bg-teal-500/15 border-teal-500 text-white ring-1 ring-teal-500/40 shadow-sm'
                               : 'bg-zinc-900/60 border-zinc-800 hover:bg-zinc-800 text-zinc-400'
                           }`}
                         >
-                          <Icon className={`w-4 h-4 mb-1.5 ${isActive ? 'text-teal-400' : 'text-zinc-500'}`} />
+                          <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 mb-1 ${isActive ? 'text-teal-400' : 'text-zinc-500'}`} />
                           <div>
-                            <p className={`text-xs font-bold leading-tight ${isActive ? 'text-white' : 'text-zinc-300'}`}>{m.label}</p>
-                            <p className="font-myanmar text-[10px] text-zinc-500 truncate mt-0.5">{m.desc}</p>
+                            <p className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${isActive ? 'text-white' : 'text-zinc-300'}`}>{m.label}</p>
+                            <p className="font-myanmar text-[9px] sm:text-[10px] text-zinc-500 truncate mt-0.5">{m.desc}</p>
                           </div>
                         </button>
                       );
@@ -1401,7 +1695,6 @@ ${currentGoalObj.conversionTipMm}`;
                   </div>
                 </div>
 
-                {/* Upload Product Photo & 8 Demo Assets */}
                 <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-bold text-white">2. Upload Product Photo (ကုန်ပစ္စည်းပုံ တင်ပါ)</h2>
@@ -1447,7 +1740,6 @@ ${currentGoalObj.conversionTipMm}`;
                     </span>
                   </div>
 
-                  {/* 1-Click Demo Products across all 8 niches */}
                   <div>
                     <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">Or Test Instantly With 8 Niche Demo Products:</p>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
@@ -1490,9 +1782,7 @@ ${currentGoalObj.conversionTipMm}`;
               </div>
             )}
 
-            {/* ------------------------------------------------------- */}
-            {/* STEP 2: USER INTENTION & BOOSTING STRATEGY BUILDER      */}
-            {/* ------------------------------------------------------- */}
+            {/* STEP 2: USER INTENTION & BOOSTING STRATEGY BUILDER */}
             {deckStep === 'intention' && (
               <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
                 <div className="flex items-center justify-between">
@@ -1505,7 +1795,6 @@ ${currentGoalObj.conversionTipMm}`;
                   </span>
                 </div>
 
-                {/* 1. Campaign Goal Selector */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-zinc-200 block">
                     ၁။ အဓိက ရောင်းချလိုသည့် ရည်ရွယ်ချက် (Campaign Objective):
@@ -1537,7 +1826,6 @@ ${currentGoalObj.conversionTipMm}`;
                   </div>
                 </div>
 
-                {/* 2. Target Audience Selector */}
                 <div className="space-y-1.5 pt-2 border-t border-zinc-800/80">
                   <label className="text-xs font-bold text-zinc-200 block">
                     ၂။ ဦးတည်သော ဝယ်ယူသူအုပ်စု (Target Audience):
@@ -1560,7 +1848,6 @@ ${currentGoalObj.conversionTipMm}`;
                   </div>
                 </div>
 
-                {/* 3. Daily Boosting Budget Tier */}
                 <div className="space-y-1.5 pt-2 border-t border-zinc-800/80">
                   <label className="text-xs font-bold text-zinc-200 block">
                     ၃။ သုံးစွဲမည့် Daily Boost Budget:
@@ -1584,7 +1871,6 @@ ${currentGoalObj.conversionTipMm}`;
                   </div>
                 </div>
 
-                {/* 4. User's Custom Intention & Selling Points */}
                 <div className="space-y-2 pt-2 border-t border-zinc-800/80">
                   <label className="text-xs font-bold text-zinc-200 block">
                     ၄။ သင့်ရည်ရွယ်ချက် / ပစ္စည်းအားသာချက် ရေးထည့်ပါ (မြန်မာလို ရေးနိုင်သည်):
@@ -1620,9 +1906,7 @@ ${currentGoalObj.conversionTipMm}`;
               </div>
             )}
 
-            {/* ------------------------------------------------------- */}
-            {/* STEP 3: BACKDROPS, MODELS, BRAND COLORS & PROPS         */}
-            {/* ------------------------------------------------------- */}
+            {/* STEP 3: BACKDROPS, MODELS, BRAND COLORS & PROPS */}
             {deckStep === 'stage' && (
               <div className="space-y-4">
                 {activeTab === 'fashion' && (
@@ -1692,7 +1976,6 @@ ${currentGoalObj.conversionTipMm}`;
                   </div>
                 </div>
 
-                {/* Brand Color Theme & Surrounding Props */}
                 <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
                   <div className="space-y-2">
                     <div className="flex items-center gap-1.5">
@@ -1744,15 +2027,13 @@ ${currentGoalObj.conversionTipMm}`;
               </div>
             )}
 
-            {/* ------------------------------------------------------- */}
-            {/* STEP 4: AD POSTER BUILDER & PRICE TAG OVERLAY           */}
-            {/* ------------------------------------------------------- */}
+            {/* STEP 4: INTERACTIVE MYANMAR UNICODE COMPOSITION & OVERLAY CONTROLS */}
             {deckStep === 'poster' && (
               <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <BadgePercent className="w-4 h-4 text-amber-400" />
-                    <h2 className="text-sm font-bold text-white">Live Ad Poster & Price Tag Builder</h2>
+                    <h2 className="text-sm font-bold text-white">Myanmar Unicode Ad Overlay Studio</h2>
                   </div>
                   <button
                     type="button"
@@ -1767,15 +2048,16 @@ ${currentGoalObj.conversionTipMm}`;
                   </button>
                 </div>
 
+                {/* Text Fields (Supports Burmese & English Unicode) */}
                 <div className="space-y-2.5">
                   <div>
-                    <label className="text-[11px] text-zinc-400 font-semibold block mb-1">Product Name / Headline:</label>
+                    <label className="text-[11px] text-zinc-400 font-semibold block mb-1">Product Headline (မြန်မာ/English):</label>
                     <input
                       type="text"
                       value={posterHeadline}
                       onChange={e => setPosterHeadline(e.target.value)}
                       placeholder="e.g. Chanel Coco Floral Serum"
-                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 text-xs text-white focus:outline-none focus:border-teal-500"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 font-myanmar text-xs text-white focus:outline-none focus:border-teal-500"
                     />
                   </div>
 
@@ -1786,8 +2068,8 @@ ${currentGoalObj.conversionTipMm}`;
                         type="text"
                         value={posterPrice}
                         onChange={e => setPosterPrice(e.target.value)}
-                        placeholder="e.g. 28,500 Ks"
-                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 text-xs font-bold text-teal-300 focus:outline-none focus:border-teal-500"
+                        placeholder="ဥပမာ - ၄၅,၀၀၀ ကျပ်"
+                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 font-myanmar text-xs font-bold text-teal-300 focus:outline-none focus:border-teal-500"
                       />
                     </div>
                     <div>
@@ -1796,8 +2078,8 @@ ${currentGoalObj.conversionTipMm}`;
                         type="text"
                         value={posterOldPrice}
                         onChange={e => setPosterOldPrice(e.target.value)}
-                        placeholder="e.g. 35,000 Ks"
-                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 text-xs text-zinc-400 focus:outline-none focus:border-teal-500"
+                        placeholder="ဥပမာ - ၅၈,၀၀၀ ကျပ်"
+                        className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 font-myanmar text-xs text-zinc-400 focus:outline-none focus:border-teal-500"
                       />
                     </div>
                   </div>
@@ -1810,7 +2092,7 @@ ${currentGoalObj.conversionTipMm}`;
                           key={b.id}
                           type="button"
                           onClick={() => setPosterBadgeId(b.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold cursor-pointer border transition-all ${
+                          className={`px-2.5 py-1 rounded-lg font-myanmar text-[11px] font-bold cursor-pointer border transition-all ${
                             posterBadgeId === b.id
                               ? 'bg-amber-500 text-slate-950 border-amber-400 shadow-sm'
                               : 'bg-zinc-900 border-zinc-800 text-zinc-300 hover:text-white'
@@ -1829,18 +2111,142 @@ ${currentGoalObj.conversionTipMm}`;
                       value={posterShopFooter}
                       onChange={e => setPosterShopFooter(e.target.value)}
                       placeholder="e.g. Beauty Queen Shop • 09-799888777"
-                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 text-xs text-white focus:outline-none focus:border-teal-500"
+                      className="w-full px-3 py-2 rounded-xl bg-black/50 border border-zinc-800 font-myanmar text-xs text-white focus:outline-none focus:border-teal-500"
                     />
                   </div>
+                </div>
+
+                {/* Advanced Typography & Layout Toggle */}
+                <div className="pt-2 border-t border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setShowAdvancedOverlaySettings(!showAdvancedOverlaySettings)}
+                    className="w-full py-2 px-3 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white text-xs font-bold flex items-center justify-between cursor-pointer transition-all"
+                  >
+                    <div className="flex items-center gap-1.5">
+                      <Sliders className="w-3.5 h-3.5 text-teal-400" />
+                      <span>Advanced Style & Layout (Font, Sliders, Frame)</span>
+                    </div>
+                    {showAdvancedOverlaySettings ? (
+                      <ChevronUp className="w-4 h-4 text-zinc-400" />
+                    ) : (
+                      <ChevronDown className="w-4 h-4 text-zinc-400" />
+                    )}
+                  </button>
+
+                  {showAdvancedOverlaySettings && (
+                    <div className="mt-3 space-y-3 p-3 rounded-xl bg-black/40 border border-zinc-800/80">
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1 mb-1">
+                            <Layout className="w-3 h-3 text-teal-400" />
+                            <span>Overlay Layout:</span>
+                          </label>
+                          <select
+                            value={overlayLayout}
+                            onChange={e => setOverlayLayout(e.target.value as OverlayLayoutType)}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
+                          >
+                            <option value="bottom-bar">Bottom Scrim Bar</option>
+                            <option value="floating-card">Floating Glass Card</option>
+                            <option value="top-header">Top Header + Bottom Price</option>
+                            <option value="luxury-frame">VIP Gold Frame Centered</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-[10px] font-bold uppercase text-zinc-400 flex items-center gap-1 mb-1">
+                            <Type className="w-3 h-3 text-teal-400" />
+                            <span>Myanmar Font Style:</span>
+                          </label>
+                          <select
+                            value={myanmarFontId}
+                            onChange={e => setMyanmarFontId(e.target.value as MyanmarFontId)}
+                            className="w-full px-2.5 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-xs text-white"
+                          >
+                            {MYANMAR_FONT_STACKS.map(f => (
+                              <option key={f.id} value={f.id}>{f.label}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      {/* Accent Color & Badge Corner */}
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] text-zinc-400 font-semibold">Price Color:</span>
+                          {OVERLAY_ACCENT_COLORS.map(c => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() => setOverlayAccentColor(c.hex)}
+                              style={{ backgroundColor: c.hex }}
+                              className={`w-5 h-5 rounded-full cursor-pointer border-2 transition-transform ${
+                                overlayAccentColor === c.hex ? 'border-white scale-115' : 'border-transparent opacity-75'
+                              }`}
+                              title={c.label}
+                            />
+                          ))}
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <span className="text-[11px] text-zinc-400 font-semibold">Badge Pos:</span>
+                          {(['top-right', 'top-left', 'bottom-right'] as BadgePositionType[]).map(pos => (
+                            <button
+                              key={pos}
+                              type="button"
+                              onClick={() => setBadgePosition(pos)}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer border ${
+                                badgePosition === pos
+                                  ? 'bg-teal-500/20 border-teal-400 text-teal-300'
+                                  : 'bg-zinc-900 border-zinc-800 text-zinc-500'
+                              }`}
+                            >
+                              {pos.replace('-', ' ')}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* Text Scale & Scrim Opacity Sliders */}
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex justify-between text-[10px] text-zinc-400 mb-1">
+                            <span>Text Size</span>
+                            <span className="text-teal-400 font-bold">{textScale}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={85}
+                            max={125}
+                            value={textScale}
+                            onChange={e => setTextScale(Number(e.target.value))}
+                            className="w-full accent-teal-400 cursor-pointer"
+                          />
+                        </div>
+                        <div>
+                          <div className="flex justify-between text-[10px] text-zinc-400 mb-1">
+                            <span>Scrim Contrast</span>
+                            <span className="text-teal-400 font-bold">{scrimOpacity}%</span>
+                          </div>
+                          <input
+                            type="range"
+                            min={40}
+                            max={95}
+                            value={scrimOpacity}
+                            onChange={e => setScrimOpacity(Number(e.target.value))}
+                            className="w-full accent-teal-400 cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* ------------------------------------------------------- */}
-            {/* ALWAYS-VISIBLE UNIFIED CAMPAIGN GENERATE DOCK           */}
-            {/* ------------------------------------------------------- */}
+            {/* ALWAYS-VISIBLE UNIFIED CAMPAIGN GENERATE DOCK */}
             <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-              {/* Active Intention Summary Bar */}
               <div className="p-2.5 rounded-xl bg-black/40 border border-zinc-800/90 flex items-center justify-between text-[11px]">
                 <div className="flex items-center gap-2 min-w-0">
                   <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
@@ -1857,7 +2263,6 @@ ${currentGoalObj.conversionTipMm}`;
                 </button>
               </div>
 
-              {/* Aspect Ratio Row */}
               <div className="grid grid-cols-4 gap-1.5">
                 {[
                   { id: '1:1', label: '1:1 Feed' },
@@ -1880,7 +2285,6 @@ ${currentGoalObj.conversionTipMm}`;
                 ))}
               </div>
 
-              {/* Single Shot vs 4-Shot Facebook Album Pack Toggle */}
               <div className="grid grid-cols-2 gap-2">
                 <button
                   type="button"
@@ -1915,7 +2319,6 @@ ${currentGoalObj.conversionTipMm}`;
                 </button>
               </div>
 
-              {/* PRIMARY 1-CLICK CAMPAIGN GENERATE BUTTON */}
               <button
                 type="button"
                 onClick={handleGenerateShoot}
@@ -1953,436 +2356,562 @@ ${currentGoalObj.conversionTipMm}`;
           {/* ========================================================= */}
           {/* RIGHT COLUMN: CANVAS + CONTENT + BOOST STRATEGY (7 Cols)  */}
           {/* ========================================================= */}
-          <div className="lg:col-span-7 space-y-4">
-            {/* 1. MAIN INTERACTIVE PRODUCTION CANVAS */}
-            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[520px]">
-              <div className="flex flex-wrap items-center justify-between pb-3 border-b border-zinc-800/80 gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse" />
-                  <h3 className="text-sm font-bold text-white tracking-tight">
-                    Commercial Ad Canvas ({aspectRatio})
-                  </h3>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEnableAdOverlay(!enableAdOverlay)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer border transition-all ${
-                      enableAdOverlay
-                        ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
-                        : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
-                    }`}
-                  >
-                    <Tag className="w-3 h-3" />
-                    <span>{enableAdOverlay ? 'Price Tag: ON' : 'Price Tag: OFF'}</span>
-                  </button>
-
-                  {generatedImage && (
-                    <div className="flex items-center gap-1 bg-black/50 p-1 rounded-lg border border-zinc-800">
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('result')}
-                        className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
-                          viewMode === 'result' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Ad Poster
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('split')}
-                        className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
-                          viewMode === 'split' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Split Compare
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setViewMode('original')}
-                        className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
-                          viewMode === 'original' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
-                        }`}
-                      >
-                        Raw
-                      </button>
-                    </div>
-                  )}
-                </div>
+          <div className={`space-y-4 lg:col-span-7 ${mobileView === 'preview' ? 'block' : 'hidden lg:block'}`}>
+            {/* Top Output Segmented Bar */}
+            <div className="flex items-center justify-between gap-2 bg-[#0f1118] p-1.5 rounded-2xl border border-zinc-800 shadow-lg">
+              <div className="grid grid-cols-3 gap-1 w-full sm:w-auto">
+                <button
+                  type="button"
+                  onClick={() => setOutputTab('poster')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    outputTab === 'poster'
+                      ? 'bg-teal-500 text-slate-950 shadow-sm'
+                      : 'bg-zinc-900/60 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <ShoppingBag className="w-3.5 h-3.5" />
+                  <span>Ad Poster</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOutputTab('content')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    outputTab === 'content'
+                      ? 'bg-teal-500 text-slate-950 shadow-sm'
+                      : 'bg-zinc-900/60 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  <span>Content (၄)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOutputTab('strategy')}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    outputTab === 'strategy'
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'bg-zinc-900/60 text-zinc-400 hover:text-white'
+                  }`}
+                >
+                  <Megaphone className="w-3.5 h-3.5" />
+                  <span>Boosting</span>
+                </button>
               </div>
 
-              {generatedImages.length > 1 && (
-                <div className="pt-3 flex items-center gap-2 overflow-x-auto pb-1">
-                  {generatedImages.map((imgItem, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => setActiveImageIndex(idx)}
-                      className={`flex items-center gap-2 p-1.5 pr-3 rounded-xl border cursor-pointer shrink-0 transition-all ${
-                        activeImageIndex === idx
-                          ? 'bg-teal-500/20 border-teal-400 text-white font-bold'
-                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
-                      }`}
-                    >
-                      <img src={imgItem.url} alt={imgItem.label} className="w-8 h-8 rounded-lg object-cover" />
-                      <span className="text-xs">{imgItem.label}</span>
-                    </button>
-                  ))}
-                </div>
-              )}
+              {/* Mobile button to switch back to Controls */}
+              <button
+                type="button"
+                onClick={() => setMobileView('controls')}
+                className="lg:hidden px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-zinc-900 hover:bg-zinc-800 text-teal-300 border border-zinc-800 flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <Sliders className="w-3 h-3" />
+                <span>Setup ပြင်မည်</span>
+              </button>
+            </div>
 
-              {/* MAIN STAGE CONTENT */}
-              <div className="py-4 flex-1 flex items-center justify-center">
-                {isGenerating && (
-                  <div className="w-full max-w-md py-12 flex flex-col items-center justify-center text-center space-y-5">
-                    <div className="relative w-24 h-24">
-                      <div className="absolute inset-0 rounded-full border-4 border-teal-500/20 animate-ping" />
-                      <div className="w-24 h-24 rounded-full border-4 border-teal-500 border-t-transparent animate-spin flex items-center justify-center">
-                        <ShoppingBag className="w-8 h-8 text-teal-400 animate-pulse" />
-                      </div>
-                    </div>
-                    <div className="space-y-1.5 w-full">
-                      <p className="font-myanmar text-base font-bold text-white">{generationStep}</p>
-                      <p className="font-myanmar text-xs text-zinc-400">
-                        ရည်ရွယ်ချက် ({currentGoalObj.labelMm}) နှင့် ကိုက်ညီသော ပုံ + Content ထုတ်ပေးနေပါသည်...
-                      </p>
-                      <div className="w-full bg-zinc-800 rounded-full h-2 mt-3 overflow-hidden">
-                        <div
-                          className="bg-gradient-to-r from-teal-500 to-emerald-400 h-full rounded-full transition-all duration-300"
-                          style={{ width: `${generationProgress}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {!isGenerating && generatedImage && productPhoto && (
-                  <div className="w-full max-w-lg mx-auto space-y-3">
-                    <div
-                      ref={sliderContainerRef}
-                      onMouseMove={handleMouseMove}
-                      onTouchMove={handleTouchMove}
-                      onMouseUp={() => setIsDraggingSlider(false)}
-                      onTouchEnd={() => setIsDraggingSlider(false)}
-                      className="relative aspect-[4/5] w-full rounded-2xl overflow-hidden border-2 border-teal-500/60 shadow-2xl select-none bg-black"
-                    >
-                      {viewMode === 'original' && (
-                        <img src={productPhoto} alt="Original Product" className="w-full h-full object-cover" />
-                      )}
-
-                      {viewMode === 'result' && (
-                        <div className="relative w-full h-full">
-                          <img src={generatedImage} alt="AI Commercial Shoot" className="w-full h-full object-cover" />
-
-                          {enableAdOverlay && (
-                            <>
-                              {activeBadge && activeBadge.id !== 'none' && (
-                                <div
-                                  style={{ backgroundColor: activeBadge.bg }}
-                                  className="absolute top-4 right-4 px-3.5 py-1.5 rounded-full text-white font-extrabold text-xs tracking-wide shadow-lg border border-white/20"
-                                >
-                                  {activeBadge.text}
-                                </div>
-                              )}
-
-                              <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-4 pt-12 flex flex-col justify-end">
-                                {posterHeadline && (
-                                  <h4 className="text-base sm:text-lg font-extrabold text-white tracking-tight drop-shadow">
-                                    {posterHeadline}
-                                  </h4>
-                                )}
-                                <div className="flex items-baseline gap-2.5 mt-0.5">
-                                  {posterPrice && (
-                                    <span className="text-xl sm:text-2xl font-black text-teal-400 drop-shadow">
-                                      {posterPrice}
-                                    </span>
-                                  )}
-                                  {posterOldPrice && (
-                                    <span className="text-xs sm:text-sm text-zinc-400 line-through decoration-rose-500 decoration-2">
-                                      {posterOldPrice}
-                                    </span>
-                                  )}
-                                </div>
-                                {posterShopFooter && (
-                                  <div className="mt-2 pt-2 border-t border-white/15 flex items-center justify-between text-[11px] text-zinc-200 font-medium">
-                                    <span>📞 {posterShopFooter}</span>
-                                  </div>
-                                )}
-                              </div>
-                            </>
-                          )}
-                        </div>
-                      )}
-
-                      {viewMode === 'split' && (
-                        <>
-                          <img
-                            src={generatedImage}
-                            alt="AI Commercial Output"
-                            className="absolute inset-0 w-full h-full object-cover"
-                          />
-                          <div
-                            className="absolute inset-y-0 left-0 overflow-hidden"
-                            style={{ width: `${sliderPosition}%` }}
-                          >
-                            <img
-                              src={productPhoto}
-                              alt="Raw Product Asset"
-                              className="absolute inset-0 w-full h-full object-cover"
-                              style={{ width: sliderContainerRef.current?.clientWidth || '100%' }}
-                            />
-                          </div>
-                          <div
-                            onMouseDown={() => setIsDraggingSlider(true)}
-                            onTouchStart={() => setIsDraggingSlider(true)}
-                            style={{ left: `${sliderPosition}%` }}
-                            className="absolute inset-y-0 w-1 bg-teal-400 cursor-ew-resize shadow-[0_0_15px_rgba(45,212,191,0.8)] flex items-center justify-center -translate-x-1/2"
-                          >
-                            <div className="w-8 h-8 rounded-full bg-teal-400 text-slate-950 flex items-center justify-center shadow-lg font-black text-[10px]">
-                              ⇄
-                            </div>
-                          </div>
-                          <div className="absolute top-3 left-3 px-2 py-1 rounded-md bg-black/70 text-[10px] font-bold text-white">
-                            Raw Asset
-                          </div>
-                          <div className="absolute top-3 right-3 px-2 py-1 rounded-md bg-teal-500 text-[10px] font-extrabold text-slate-950">
-                            AI Studio
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {!isGenerating && !generatedImage && (
-                  <div className="w-full max-w-md py-4 text-center space-y-4">
-                    <div className="relative aspect-[4/5] w-68 mx-auto rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl group">
-                      <img
-                        src={productPhoto || selectedBackdrop.previewUrl}
-                        alt={selectedBackdrop.nameEn}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                      />
-                      {enableAdOverlay && (
-                        <>
-                          {activeBadge && activeBadge.id !== 'none' && (
-                            <div
-                              style={{ backgroundColor: activeBadge.bg }}
-                              className="absolute top-3 right-3 px-2.5 py-1 rounded-full text-white font-extrabold text-[10px] shadow-md"
-                            >
-                              {activeBadge.text}
-                            </div>
-                          )}
-                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/95 via-black/75 to-transparent p-3.5 text-left">
-                            <p className="text-[10px] text-teal-400 font-bold uppercase">{selectedBackdrop.nameEn}</p>
-                            <h4 className="text-sm font-extrabold text-white truncate">{posterHeadline}</h4>
-                            <div className="flex items-baseline gap-2 mt-0.5">
-                              <span className="text-base font-black text-teal-300">{posterPrice}</span>
-                              {posterOldPrice && (
-                                <span className="text-[10px] text-zinc-400 line-through">{posterOldPrice}</span>
-                              )}
-                            </div>
-                            <p className="text-[9px] text-zinc-300 truncate mt-1">📞 {posterShopFooter}</p>
-                          </div>
-                        </>
-                      )}
-                    </div>
-
-                    <div className="space-y-1">
-                      <p className="font-myanmar text-xs font-bold text-amber-300">
-                        🎯 ရည်ရွယ်ချက်: {currentGoalObj.labelMm} ({currentAudienceObj.labelMm})
-                      </p>
-                      <p className="font-myanmar text-xs text-zinc-400">
-                        ဘယ်ဘက်အောက်ခြေရှိ ခလုတ်ကိုနှိပ်လိုက်သည်နှင့် ပုံ + မြန်မာ Content + Boosting Strategy တစ်ပြိုင်နက် ထွက်လာပါမည်။
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* BOTTOM DOWNLOAD & ACTION TOOLBAR */}
-              {generatedImage && (
-                <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleDownload(true)}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-teal-400 hover:from-amber-400 hover:to-teal-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition-all"
-                    >
-                      <Download className="w-3.5 h-3.5 stroke-[2.5]" />
-                      <span>Download Ad Poster (+Price Tag)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleDownload(false)}
-                      className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-xs flex items-center gap-1.5 border border-zinc-700 cursor-pointer active:scale-95 transition-all"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Clean Photo Only</span>
-                    </button>
+            {/* TAB 1: MYANMAR UNICODE COMPOSITION CANVAS */}
+            {outputTab === 'poster' && (
+              <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 shadow-2xl relative overflow-hidden flex flex-col justify-between min-h-[460px] sm:min-h-[540px]">
+                <div className="flex flex-wrap items-center justify-between pb-3 border-b border-zinc-800/80 gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-teal-400 animate-pulse" />
+                    <h3 className="text-sm font-bold text-white tracking-tight">
+                      Myanmar Unicode Composition Canvas ({aspectRatio})
+                    </h3>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    {onNavigateToPhotoStudio && (
-                      <button
-                        type="button"
-                        onClick={() => onNavigateToPhotoStudio(selectedBackdrop.promptCue, generatedImage)}
-                        className="px-3 py-2 rounded-xl bg-purple-950/60 hover:bg-purple-900/80 border border-purple-500/40 text-purple-300 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Wand2 className="w-3.5 h-3.5 text-purple-400" />
-                        <span>Pro Remix</span>
-                      </button>
-                    )}
                     <button
                       type="button"
-                      onClick={handleGenerateShoot}
-                      disabled={isGenerating}
-                      className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs flex items-center gap-1.5 border border-zinc-700 cursor-pointer"
+                      onClick={() => {
+                        setDeckStep('poster');
+                        setMobileView('controls');
+                      }}
+                      className="px-2.5 py-1 rounded-lg text-xs font-bold bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-800 flex items-center gap-1 cursor-pointer"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Re-Roll</span>
+                      <Sliders className="w-3 h-3 text-teal-400" />
+                      <span>Customize Text</span>
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setEnableAdOverlay(!enableAdOverlay)}
+                      className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1.5 cursor-pointer border transition-all ${
+                        enableAdOverlay
+                          ? 'bg-amber-500/20 border-amber-500/60 text-amber-300'
+                          : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                      }`}
+                    >
+                      <Tag className="w-3 h-3" />
+                      <span>{enableAdOverlay ? 'Overlay: ON' : 'Overlay: OFF'}</span>
+                    </button>
+
+                    {generatedImage && (
+                      <div className="flex items-center gap-1 bg-black/50 p-1 rounded-lg border border-zinc-800">
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('result')}
+                          className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
+                            viewMode === 'result' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          Ad Poster
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('split')}
+                          className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
+                            viewMode === 'split' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          Split
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setViewMode('original')}
+                          className={`px-2 py-1 rounded text-xs font-semibold cursor-pointer ${
+                            viewMode === 'original' ? 'bg-teal-500 text-slate-950' : 'text-zinc-400 hover:text-white'
+                          }`}
+                        >
+                          Raw
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
 
-            {/* ========================================================= */}
-            {/* 2. SIMULTANEOUS BURMESE CONTENT SUITE (4 TABS)            */}
-            {/* ========================================================= */}
-            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-teal-400" />
-                  <h3 className="text-sm font-bold text-white">
-                    တစ်ပါတည်း ထုတ်ပေးထားသော မြန်မာ Content (၄) မျိုး
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleCopySalesCaption}
-                  className="px-3.5 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 transition-all"
-                >
-                  {copiedCaption ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCaption ? 'Copied Content!' : '1-Click Copy Content (🇲🇲)'}</span>
-                </button>
-              </div>
-
-              {/* 4 Content Tabs */}
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-800 pb-2.5">
-                {[
-                  { id: 'promo', label: '🔥 FB Promo Sales Post' },
-                  { id: 'story', label: '✨ Storytelling Post' },
-                  { id: 'tiktok', label: '🎬 15-Sec TikTok Script' },
-                  { id: 'autoreply', label: '💬 CB Auto-Reply & Pin Comment' },
-                ].map(tab => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => setCopyStyleTab(tab.id as any)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
-                      copyStyleTab === tab.id
-                        ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
-                        : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Live Generated Burmese Sales Copy Box */}
-              <pre className="w-full p-3.5 rounded-xl bg-black/50 border border-zinc-800/90 font-myanmar text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed max-h-56 overflow-y-auto">
-                {getGeneratedCopyText()}
-              </pre>
-            </div>
-
-            {/* ========================================================= */}
-            {/* 3. COMPLETE FACEBOOK & TIKTOK BOOSTING STRATEGY BLUEPRINT */}
-            {/* ========================================================= */}
-            <div className="bg-gradient-to-br from-amber-950/20 via-[#0f1118] to-teal-950/20 border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Megaphone className="w-4 h-4 text-amber-400" />
-                  <h3 className="text-sm font-bold text-white">
-                    Facebook & TikTok Boosting Strategy Blueprint (Boosting လမ်းညွှန်ချက်)
-                  </h3>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleCopyStrategyBlueprint}
-                  className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
-                >
-                  {copiedStrategy ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedStrategy ? 'Copied Strategy!' : 'Copy Boost Blueprint'}</span>
-                </button>
-              </div>
-
-              {/* 3-Column Strategy Cards */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {/* Card A: Objective & Conversion */}
-                <div className="p-3.5 rounded-xl bg-black/50 border border-zinc-800 space-y-2">
-                  <div className="flex items-center gap-1.5 text-amber-400 text-xs font-bold">
-                    <Target className="w-3.5 h-3.5" />
-                    <span>1. Campaign Objective</span>
-                  </div>
-                  <p className="text-xs font-extrabold text-white">{currentGoalObj.fbObjective}</p>
-                  <p className="font-myanmar text-[11px] text-zinc-400 leading-relaxed">
-                    {currentGoalObj.conversionTipMm}
-                  </p>
-                </div>
-
-                {/* Card B: Audience & Detailed Targeting */}
-                <div className="p-3.5 rounded-xl bg-black/50 border border-zinc-800 space-y-2">
-                  <div className="flex items-center gap-1.5 text-teal-400 text-xs font-bold">
-                    <Users className="w-3.5 h-3.5" />
-                    <span>2. Audience & Interests</span>
-                  </div>
-                  <div className="font-myanmar text-[11px] text-zinc-300 space-y-1">
-                    <p><strong className="text-white">Age/Gender:</strong> {currentAudienceObj.ageRange} • {currentAudienceObj.gender}</p>
-                    <p><strong className="text-white">Locations:</strong> {currentAudienceObj.locations}</p>
-                  </div>
-                  <div className="flex flex-wrap gap-1 pt-1">
-                    {currentAudienceObj.fbInterests.map(interest => (
-                      <span
-                        key={interest}
-                        className="px-2 py-0.5 rounded bg-teal-950/70 border border-teal-500/30 text-[10px] text-teal-300 font-semibold"
+                {generatedImages.length > 1 && (
+                  <div className="pt-3 flex items-center gap-2 overflow-x-auto pb-1">
+                    {generatedImages.map((imgItem, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setActiveImageIndex(idx)}
+                        className={`flex items-center gap-2 p-1.5 pr-3 rounded-xl border cursor-pointer shrink-0 transition-all ${
+                          activeImageIndex === idx
+                            ? 'bg-teal-500/20 border-teal-400 text-white font-bold'
+                            : 'bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-white'
+                        }`}
                       >
-                        {interest}
-                      </span>
+                        <img src={imgItem.url} alt={imgItem.label} className="w-8 h-8 rounded-lg object-cover" />
+                        <span className="text-xs">{imgItem.label}</span>
+                      </button>
                     ))}
                   </div>
+                )}
+
+                {/* MAIN STAGE CONTENT */}
+                <div className="py-4 flex-1 flex items-center justify-center">
+                  {/* STATE A: 4-STEP PIPELINE PROGRESS & SKELETON */}
+                  {isGenerating && (
+                    <div className="w-full max-w-md py-8 flex flex-col items-center justify-center space-y-5">
+                      <div className="relative w-20 h-20">
+                        <div className="absolute inset-0 rounded-full border-4 border-teal-500/20 animate-ping" />
+                        <div className="w-20 h-20 rounded-full border-4 border-teal-500 border-t-transparent animate-spin flex items-center justify-center">
+                          <ShoppingBag className="w-7 h-7 text-teal-400 animate-pulse" />
+                        </div>
+                      </div>
+
+                      <div className="w-full space-y-2">
+                        <div className="flex justify-between text-xs font-bold text-teal-300">
+                          <span>{generationStep}</span>
+                          <span>{generationProgress}%</span>
+                        </div>
+                        <div className="w-full bg-zinc-800 rounded-full h-2 overflow-hidden">
+                          <div
+                            className="bg-gradient-to-r from-teal-500 to-emerald-400 h-full rounded-full transition-all duration-300"
+                            style={{ width: `${generationProgress}%` }}
+                          />
+                        </div>
+                      </div>
+
+                      {/* 4-Step Pipeline Checklist */}
+                      <div className="w-full bg-black/50 border border-zinc-800 rounded-xl p-3.5 space-y-2.5 text-left">
+                        {PIPELINE_STEPS.map(s => {
+                          const isDone = activePipelineStep > s.id;
+                          const isCurrent = activePipelineStep === s.id;
+                          return (
+                            <div key={s.id} className="flex items-center gap-2.5 text-xs">
+                              <div
+                                className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
+                                  isDone
+                                    ? 'bg-emerald-500 text-slate-950'
+                                    : isCurrent
+                                    ? 'bg-teal-500/30 border border-teal-400 text-teal-300 animate-pulse'
+                                    : 'bg-zinc-800 text-zinc-500'
+                                }`}
+                              >
+                                {isDone ? '✓' : s.id}
+                              </div>
+                              <div className="min-w-0">
+                                <p className={`font-bold truncate ${isCurrent ? 'text-white' : isDone ? 'text-emerald-300' : 'text-zinc-500'}`}>
+                                  {s.titleEn}
+                                </p>
+                                <p className="font-myanmar text-[10px] text-zinc-400 truncate">{s.titleMm}</p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* STATE B: GENERATED RESULT WITH NATIVE MYANMAR UNICODE OVERLAY */}
+                  {!isGenerating && generatedImage && productPhoto && (
+                    <div className="w-full max-w-lg mx-auto space-y-3">
+                      <div
+                        ref={sliderContainerRef}
+                        onMouseMove={handleMouseMove}
+                        onTouchMove={handleTouchMove}
+                        onMouseUp={() => setIsDraggingSlider(false)}
+                        onTouchEnd={() => setIsDraggingSlider(false)}
+                        className="relative aspect-[4/5] w-full rounded-2xl overflow-hidden border-2 border-teal-500/60 shadow-2xl select-none bg-black"
+                      >
+                        {viewMode === 'original' && (
+                          <img src={productPhoto} alt="Original Product" className="w-full h-full object-cover" />
+                        )}
+
+                        {viewMode === 'result' && (
+                          <div className="relative w-full h-full">
+                            <img src={generatedImage} alt="AI Commercial Shoot" className="w-full h-full object-cover" />
+                            {renderMyanmarUnicodeOverlay()}
+                          </div>
+                        )}
+
+                        {viewMode === 'split' && (
+                          <>
+                            <img
+                              src={generatedImage}
+                              alt="AI Commercial Output"
+                              className="absolute inset-0 w-full h-full object-cover"
+                            />
+                            <div
+                              className="absolute inset-y-0 left-0 overflow-hidden"
+                              style={{ width: `${sliderPosition}%` }}
+                            >
+                              <img
+                                src={productPhoto}
+                                alt="Raw Product Asset"
+                                className="absolute inset-0 w-full h-full object-cover"
+                                style={{ width: sliderContainerRef.current?.clientWidth || '100%' }}
+                              />
+                            </div>
+                            <div
+                              onMouseDown={() => setIsDraggingSlider(true)}
+                              onTouchStart={() => setIsDraggingSlider(true)}
+                              style={{ left: `${sliderPosition}%` }}
+                              className="absolute inset-y-0 w-1 bg-teal-400 cursor-ew-resize shadow-[0_0_15px_rgba(45,212,191,0.8)] flex items-center justify-center -translate-x-1/2"
+                            >
+                              <div className="w-8 h-8 rounded-full bg-teal-400 text-slate-950 flex items-center justify-center shadow-lg font-black text-[10px]">
+                                ⇄
+                              </div>
+                            </div>
+                            <div className="absolute top-3 left-3 px-2 py-1 rounded-md bg-black/70 text-[10px] font-bold text-white">
+                              Raw Asset
+                            </div>
+                            <div className="absolute top-3 right-3 px-2 py-1 rounded-md bg-teal-500 text-[10px] font-extrabold text-slate-950">
+                              AI Studio
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* STATE C: IDLE LIVE INTERACTIVE MYANMAR UNICODE PREVIEW */}
+                  {!isGenerating && !generatedImage && (
+                    <div className="w-full max-w-md py-4 text-center space-y-4">
+                      <div className="relative aspect-[4/5] w-64 sm:w-68 mx-auto rounded-2xl overflow-hidden border border-zinc-800 shadow-2xl group">
+                        <img
+                          src={productPhoto || selectedBackdrop.previewUrl}
+                          alt={selectedBackdrop.nameEn}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        {renderMyanmarUnicodeOverlay()}
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="font-myanmar text-xs font-bold text-amber-300">
+                          🎯 ရည်ရွယ်ချက်: {currentGoalObj.labelMm} ({currentAudienceObj.labelMm})
+                        </p>
+                        <p className="font-myanmar text-xs text-zinc-400">
+                          Studio Setup တွင် ပစ္စည်းပုံနှင့် ဈေးနှုန်းထည့်ပြီး ထုတ်လုပ်လိုက်ပါက ပုံ + Content + Boost Plan တစ်ပြိုင်နက် ထွက်လာပါမည်။
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Card C: Budget & Best Posting Schedule */}
-                <div className="p-3.5 rounded-xl bg-black/50 border border-zinc-800 space-y-2">
-                  <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
-                    <TrendingUp className="w-3.5 h-3.5" />
-                    <span>3. Budget & ROI Forecast</span>
-                  </div>
-                  <div className="font-myanmar text-[11px] text-zinc-300 space-y-1">
-                    <p><strong className="text-emerald-300">{currentBudgetObj.label}</strong> ({currentBudgetObj.mmkEquiv}) • {currentBudgetObj.duration}</p>
-                    <p><strong className="text-white">Est. Reach:</strong> {currentBudgetObj.estReach}</p>
-                    <p><strong className="text-white">Est. CB Orders:</strong> {currentBudgetObj.estMessages}</p>
-                    <p className="text-[10px] text-amber-300 pt-1">⏰ Best Time: 6:30 PM – 10:00 PM MMT</p>
-                  </div>
-                </div>
-              </div>
+                {/* BOTTOM DOWNLOAD & ACTION TOOLBAR */}
+                {generatedImage && (
+                  <div className="pt-3 border-t border-zinc-800/80 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(true)}
+                        className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-teal-400 hover:from-amber-400 hover:to-teal-300 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 shadow-md cursor-pointer active:scale-95 transition-all"
+                      >
+                        <Download className="w-3.5 h-3.5 stroke-[2.5]" />
+                        <span>Download Ad Poster (+Price Tag)</span>
+                      </button>
 
-              {/* Execution Note */}
-              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 font-myanmar text-xs text-amber-200 flex items-start gap-2.5">
-                <BarChart3 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                <div>
-                  <strong>Boosting အကြံပြုချက် - </strong> {currentBudgetObj.splitStrategy}
+                      <button
+                        type="button"
+                        onClick={() => handleDownload(false)}
+                        className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-semibold text-xs flex items-center gap-1.5 border border-zinc-700 cursor-pointer active:scale-95 transition-all"
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        <span>Clean Photo</span>
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {onNavigateToPhotoStudio && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigateToPhotoStudio(selectedBackdrop.promptCue, generatedImage)}
+                          className="px-3 py-2 rounded-xl bg-purple-950/60 hover:bg-purple-900/80 border border-purple-500/40 text-purple-300 font-semibold text-xs flex items-center gap-1.5 cursor-pointer"
+                        >
+                          <Wand2 className="w-3.5 h-3.5 text-purple-400" />
+                          <span>Pro Remix</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleGenerateShoot}
+                        disabled={isGenerating}
+                        className="px-3 py-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-semibold text-xs flex items-center gap-1.5 border border-zinc-700 cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Re-Roll</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* QUICK ACCESS BOTTOM BANNER TO CONTENT & STRATEGY */}
+                <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setOutputTab('content')}
+                    className="p-2 sm:p-2.5 rounded-xl bg-teal-950/40 hover:bg-teal-900/40 border border-teal-500/30 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between text-teal-300 font-bold text-xs">
+                      <span className="flex items-center gap-1.5">
+                        <FileText className="w-3.5 h-3.5" />
+                        <span>မြန်မာ Content ကြည့်မည်</span>
+                      </span>
+                      <span className="text-[10px] opacity-70 group-hover:translate-x-0.5 transition-transform">→</span>
+                    </div>
+                    <p className="font-myanmar text-[10px] text-zinc-400 mt-1 line-clamp-1">
+                      {aiCampaignData?.promoPost ? 'FB Promo Post & TikTok Script အသင့်ဖြစ်ပါပြီ' : 'FB Post, TikTok Script & Auto-Reply'}
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setOutputTab('strategy')}
+                    className="p-2 sm:p-2.5 rounded-xl bg-amber-950/40 hover:bg-amber-900/40 border border-amber-500/30 text-left transition-all group cursor-pointer"
+                  >
+                    <div className="flex items-center justify-between text-amber-300 font-bold text-xs">
+                      <span className="flex items-center gap-1.5">
+                        <Megaphone className="w-3.5 h-3.5" />
+                        <span>Boost Plan ကြည့်မည်</span>
+                      </span>
+                      <span className="text-[10px] opacity-70 group-hover:translate-x-0.5 transition-transform">→</span>
+                    </div>
+                    <p className="font-myanmar text-[10px] text-zinc-400 mt-1 line-clamp-1">
+                      Target Audience, Budget Split & Best Time
+                    </p>
+                  </button>
                 </div>
               </div>
-            </div>
+            )}
+
+            {/* TAB 2: BURMESE MARKETING CONTENT SUITE */}
+            {outputTab === 'content' && (
+              <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <FileText className="w-4 h-4 text-teal-400" />
+                    <h3 className="text-sm font-bold text-white">
+                      တစ်ပါတည်း ထုတ်ပေးထားသော မြန်မာ Content (၄) မျိုး
+                    </h3>
+                    {aiCampaignData?.provider && (
+                      <span className="px-2 py-0.5 rounded bg-teal-500/15 text-teal-300 text-[10px] font-bold">
+                        {aiCampaignData.provider}
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopySalesCaption}
+                    className="px-3.5 py-1.5 rounded-xl bg-teal-500 hover:bg-teal-400 text-slate-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer shadow-sm active:scale-95 transition-all"
+                  >
+                    {copiedCaption ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedCaption ? 'Copied Content!' : '1-Click Copy Content (🇲🇲)'}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 border-b border-zinc-800 pb-2.5">
+                  {[
+                    { id: 'promo', label: '🔥 FB Promo Post' },
+                    { id: 'story', label: '✨ Storytelling' },
+                    { id: 'tiktok', label: '🎬 TikTok Script' },
+                    { id: 'autoreply', label: '💬 Auto-Reply & Pin' },
+                  ].map(tab => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setCopyStyleTab(tab.id as any)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-all ${
+                        copyStyleTab === tab.id
+                          ? 'bg-teal-500/20 text-teal-300 border border-teal-500/40'
+                          : 'bg-zinc-900 text-zinc-400 hover:text-white border border-zinc-800'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+
+                {isGenerating ? (
+                  <div className="space-y-2.5 p-4 rounded-xl bg-black/40 border border-zinc-800 animate-pulse">
+                    <div className="h-3.5 bg-zinc-800 rounded w-3/4" />
+                    <div className="h-3 bg-zinc-800 rounded w-1/2" />
+                    <div className="h-3 bg-zinc-800 rounded w-5/6" />
+                    <div className="h-3 bg-zinc-800 rounded w-2/3" />
+                  </div>
+                ) : (
+                  <pre className="w-full p-3.5 rounded-xl bg-black/50 border border-zinc-800/90 font-myanmar text-xs text-zinc-200 whitespace-pre-wrap leading-relaxed max-h-[380px] overflow-y-auto">
+                    {getGeneratedCopyText()}
+                  </pre>
+                )}
+
+                <div className="flex items-center justify-between pt-2 border-t border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setOutputTab('poster')}
+                    className="text-xs font-bold text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>← Ad Poster သို့ပြန်သွားမည်</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setOutputTab('strategy')}
+                    className="text-xs font-bold text-amber-300 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>Boosting Blueprint ကြည့်မည် →</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 3: COMPLETE FACEBOOK & TIKTOK BOOSTING STRATEGY BLUEPRINT */}
+            {outputTab === 'strategy' && (
+              <div className="bg-gradient-to-br from-amber-950/20 via-[#0f1118] to-teal-950/20 border border-amber-500/30 rounded-2xl p-4 sm:p-5 space-y-4 shadow-xl">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Megaphone className="w-4 h-4 text-amber-400" />
+                    <h3 className="text-sm font-bold text-white">
+                      Facebook & TikTok Boosting Strategy Blueprint (Boosting လမ်းညွှန်ချက်)
+                    </h3>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleCopyStrategyBlueprint}
+                    className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+                  >
+                    {copiedStrategy ? <CheckCheck className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+                    <span>{copiedStrategy ? 'Copied Strategy!' : 'Copy Boost Blueprint'}</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="p-3.5 rounded-xl bg-black/50 border border-zinc-800 space-y-2">
+                    <div className="flex items-center gap-1.5 text-amber-400 text-xs font-bold">
+                      <Target className="w-3.5 h-3.5" />
+                      <span>1. Campaign Objective</span>
+                    </div>
+                    <p className="text-xs font-extrabold text-white">{currentGoalObj.fbObjective}</p>
+                    <p className="font-myanmar text-[11px] text-zinc-400 leading-relaxed">
+                      {currentGoalObj.conversionTipMm}
+                    </p>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-black/50 border border-zinc-800 space-y-2">
+                    <div className="flex items-center gap-1.5 text-teal-400 text-xs font-bold">
+                      <Users className="w-3.5 h-3.5" />
+                      <span>2. Audience & Interests</span>
+                    </div>
+                    <div className="font-myanmar text-[11px] text-zinc-300 space-y-1">
+                      <p><strong className="text-white">Age/Gender:</strong> {currentAudienceObj.ageRange} • {currentAudienceObj.gender}</p>
+                      <p><strong className="text-white">Locations:</strong> {currentAudienceObj.locations}</p>
+                    </div>
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {currentAudienceObj.fbInterests.map(interest => (
+                        <span
+                          key={interest}
+                          className="px-2 py-0.5 rounded bg-teal-950/70 border border-teal-500/30 text-[10px] text-teal-300 font-semibold"
+                        >
+                          {interest}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-3.5 rounded-xl bg-black/50 border border-zinc-800 space-y-2">
+                    <div className="flex items-center gap-1.5 text-emerald-400 text-xs font-bold">
+                      <TrendingUp className="w-3.5 h-3.5" />
+                      <span>3. Budget & ROI Forecast</span>
+                    </div>
+                    <div className="font-myanmar text-[11px] text-zinc-300 space-y-1">
+                      <p><strong className="text-emerald-300">{currentBudgetObj.label}</strong> ({currentBudgetObj.mmkEquiv}) • {currentBudgetObj.duration}</p>
+                      <p><strong className="text-white">Est. Reach:</strong> {currentBudgetObj.estReach}</p>
+                      <p><strong className="text-white">Est. CB Orders:</strong> {currentBudgetObj.estMessages}</p>
+                      <p className="text-[10px] text-amber-300 pt-1">⏰ Best Time: 6:30 PM – 10:00 PM MMT</p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 font-myanmar text-xs text-amber-200 flex items-start gap-2.5">
+                  <BarChart3 className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong>Boosting အကြံပြုချက် - </strong> {currentBudgetObj.splitStrategy}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-2 border-t border-zinc-800/80">
+                  <button
+                    type="button"
+                    onClick={() => setOutputTab('poster')}
+                    className="text-xs font-bold text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>← Ad Poster သို့ပြန်သွားမည်</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setOutputTab('content')}
+                    className="text-xs font-bold text-teal-300 hover:underline flex items-center gap-1 cursor-pointer"
+                  >
+                    <span>မြန်မာ Content (၄) ကြည့်မည် →</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </main>
     </div>
   );
 };
+
+export const OnlineShopProductStudio: React.FC<OnlineShopProductStudioProps> = (props) => (
+  <ProductStudioErrorBoundary>
+    <OnlineShopProductStudioInner {...props} />
+  </ProductStudioErrorBoundary>
+);
