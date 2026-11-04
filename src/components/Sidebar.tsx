@@ -16,7 +16,9 @@ export type NavView =
   | 'old-to-new'
   | 'photo-edit'
   | 'prompt-utility'
-  | 'saved-prompts';
+  | 'saved-prompts'
+  | 'preset-packs'
+  | 'product-studio';
 
 interface SidebarProps {
   activeView: NavView;

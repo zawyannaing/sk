@@ -32,6 +32,8 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { MaintenanceSettings } from './components/admin/types';
 import { Scenes550Explorer } from './components/scenes/Scenes550Explorer';
 import { TopupCreditModal } from './components/pricing/TopupCreditModal';
+import { PresetPacksStudio } from './components/PresetPacksStudio';
+import { OnlineShopProductStudio } from './components/OnlineShopProductStudio';
 
 const DEFAULT_SELECTION: MatrixSelection = {
   subject: 'woman',
@@ -114,7 +116,7 @@ export default function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
   const [authTargetSection, setAuthTargetSection] = useState<string | undefined>(undefined);
-  const [activeMainSection, setActiveMainSection] = useState<'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'admin'>('portal');
+  const [activeMainSection, setActiveMainSection] = useState<'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'admin' | 'preset-packs' | 'product-studio'>('portal');
   const [detailBurmeseRoom, setDetailBurmeseRoom] = useState<DetailBurmeseRoom>('prompt-builder');
   const [activeView, setActiveView] = useState<NavView>('portal');
   const [engine, setEngine] = useState<string>('midjourney-v6');
@@ -257,6 +259,12 @@ export default function App() {
       } else if (targetSec === 'community') {
         setActiveMainSection('community');
         setActiveView('community');
+      } else if (targetSec === 'preset-packs') {
+        setActiveMainSection('preset-packs');
+        setActiveView('preset-packs');
+      } else if (targetSec === 'product-studio') {
+        setActiveMainSection('product-studio');
+        setActiveView('product-studio');
       } else if (targetSec === 'portal') {
         setActiveMainSection('portal');
         setActiveView('portal');
@@ -324,6 +332,16 @@ export default function App() {
       setActiveView('community' as any);
       return;
     }
+    if (sec === 'preset-packs') {
+      setActiveMainSection('preset-packs');
+      setActiveView('preset-packs');
+      return;
+    }
+    if (sec === 'product-studio') {
+      setActiveMainSection('product-studio');
+      setActiveView('product-studio');
+      return;
+    }
     if (sec !== 'portal') {
       const session = SupabaseService.getSession();
       if (!session) {
@@ -347,9 +365,11 @@ export default function App() {
     if (view !== 'portal' && view !== 'presentation-slides') {
       const session = SupabaseService.getSession();
       if (!session) {
-        let sec: 'video-prompt' | 'photo-prompt' | 'detail-burmese' = 'photo-prompt';
+        let sec: 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'preset-packs' | 'product-studio' = 'photo-prompt';
         if (view === 'video-prompt-studio') sec = 'video-prompt';
         else if (view === 'photo-prompt-studio') sec = 'photo-prompt';
+        else if (view === 'preset-packs') sec = 'preset-packs';
+        else if (view === 'product-studio') sec = 'product-studio';
         else sec = 'detail-burmese';
         window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: sec } }));
         return;
@@ -362,6 +382,10 @@ export default function App() {
       setActiveMainSection('video-prompt');
     } else if (view === 'photo-prompt-studio') {
       setActiveMainSection('photo-prompt');
+    } else if (view === 'preset-packs') {
+      setActiveMainSection('preset-packs');
+    } else if (view === 'product-studio') {
+      setActiveMainSection('product-studio');
     } else if (view === 'scenes-550') {
       setActiveMainSection('community');
       setActiveView('community' as any);
@@ -701,7 +725,35 @@ export default function App() {
               />
             )}
 
-            {/* SECTION 5: Secure Guarded Admin Console Hub */}
+            {/* SECTION 5: 1-Click Viral Preset Packs */}
+            {activeView !== 'presentation-slides' && activeMainSection === 'preset-packs' && (
+              <PresetPacksStudio
+                onBackToPortal={() => {
+                  setActiveMainSection('portal');
+                  setActiveView('portal');
+                }}
+                onOpenProfile={() => setIsUserDashboardOpen(true)}
+                onNavigateToPhotoStudio={(prompt, photo) => {
+                  setPhotoStudioInitialPrompt(prompt);
+                  if (photo) setPhotoStudioInitialRefPhoto(photo);
+                  setActiveMainSection('photo-prompt');
+                  setActiveView('photo-prompt-studio');
+                }}
+              />
+            )}
+
+            {/* SECTION 6: Online Shop Product Studio */}
+            {activeView !== 'presentation-slides' && activeMainSection === 'product-studio' && (
+              <OnlineShopProductStudio
+                onBackToPortal={() => {
+                  setActiveMainSection('portal');
+                  setActiveView('portal');
+                }}
+                onOpenProfile={() => setIsUserDashboardOpen(true)}
+              />
+            )}
+
+            {/* SECTION 7: Secure Guarded Admin Console Hub */}
             {activeMainSection === 'admin' && (
               <AdminPanelHub
                 language={language}

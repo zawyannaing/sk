@@ -9,7 +9,10 @@ import {
   Gift,
   Coins,
   Sparkles,
-  Compass
+  Compass,
+  ShoppingBag,
+  Zap,
+  Award
 } from 'lucide-react';
 import { motion, useScroll, useTransform } from 'motion/react';
 import { ScrollReveal } from './ScrollReveal';
@@ -18,7 +21,7 @@ import { FloatingLanternsBackground } from './FloatingLanternsBackground';
 
 import { UserProfile } from '../types';
 
-export type MainSectionType = 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'scenes-550';
+export type MainSectionType = 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'scenes-550' | 'preset-packs' | 'product-studio';
 
 interface MainPortalHubProps {
   onSelectSection: (section: MainSectionType) => void;
@@ -451,26 +454,149 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
           </div>
         </ScrollReveal>
 
-        {/* 🌟 4 Workstations Grid (borderless glass cards) */}
-        <section className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-5 lg:gap-6" data-purpose="workstation-cards">
+        {/* 🌟 6 Workstations Grid (borderless glass cards) */}
+        <section className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5 lg:gap-6" data-purpose="workstation-cards">
           
-          {/* Card 1: Video Prompt Studio */}
+          {/* Card 1: 1-Click Viral Preset Packs */}
+          <ScrollReveal delay={0.05} className="h-full">
+            <article 
+              onClick={() => handleEnterSection('preset-packs')}
+              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-purple-500/30 hover:border-purple-400 bg-gradient-to-br from-purple-950/20 via-zinc-900/90 to-transparent"
+              data-purpose="preset-packs-card"
+            >
+              <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
+              <div>
+                {/* Header with Icon & Section Badge */}
+                <div className="flex items-center justify-between mb-4 sm:mb-6">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-purple-950/40 border border-purple-500/40 flex items-center justify-center text-purple-300 group-hover:scale-105 transition-transform duration-200">
+                    <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-purple-400" />
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-purple-300 bg-purple-950/60 border border-purple-500/40 uppercase">
+                    <Sparkles className="w-3 h-3 text-purple-400" />
+                    VIRAL #1
+                  </span>
+                </div>
+                {/* Studio Title & Description */}
+                <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-white mb-1.5 sm:mb-2 tracking-tight">1-Click Preset Packs</h2>
+                <p className="font-myanmar text-purple-300/90 text-[11px] sm:text-[13px] font-medium leading-relaxed mb-2 sm:mb-3">
+                  ကလစ်တစ်ချက်နှိပ် အသင့်သုံး ဓာတ်ပုံ Pack များ (Prompt ရေးစရာမလို)
+                </p>
+                <p className="text-slate-400 text-xs sm:text-[13px] leading-relaxed mb-3 sm:mb-6 font-normal">
+                  Upload 1 portrait &rarr; Instant professional LinkedIn headshots, university graduation gown, pre-wedding couples, and luxury travel photos with 100% face likeness lock.
+                </p>
+              </div>
+              {/* Tag Footer Area */}
+              <div className="pt-2 sm:pt-4 mt-auto">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">Trending Packs:</p>
+                <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
+                  {['👔 LinkedIn Blazer', '🎓 Graduation', '👰 Wedding', '🇲🇲 Royal', '✈️ Paris/Swiss'].map((m) => (
+                    <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-purple-950/40 text-purple-200 font-medium border border-purple-500/20">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </article>
+          </ScrollReveal>
+
+          {/* Card 2: Online Shop Product Studio */}
           <ScrollReveal delay={0.1} className="h-full">
             <article 
+              onClick={() => handleEnterSection('product-studio')}
+              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-teal-500/30 hover:border-teal-400 bg-gradient-to-br from-teal-950/20 via-zinc-900/90 to-transparent"
+              data-purpose="product-studio-card"
+            >
+              <div className="absolute top-0 right-0 w-32 h-32 bg-teal-500/10 rounded-full blur-2xl pointer-events-none" />
+              <div>
+                {/* Header with Icon & Section Badge */}
+                <div className="flex items-center justify-between mb-4 sm:mb-6">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-teal-950/40 border border-teal-500/40 flex items-center justify-center text-teal-300 group-hover:scale-105 transition-transform duration-200">
+                    <ShoppingBag className="w-5 h-5 sm:w-6 sm:h-6 text-teal-400" />
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-teal-300 bg-teal-950/60 border border-teal-500/40 uppercase">
+                    <ShoppingBag className="w-3 h-3 text-teal-400" />
+                    SELLER B2B
+                  </span>
+                </div>
+                {/* Studio Title & Description */}
+                <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-white mb-1.5 sm:mb-2 tracking-tight">Online Shop Product Studio</h2>
+                <p className="font-myanmar text-teal-300/90 text-[11px] sm:text-[13px] font-medium leading-relaxed mb-2 sm:mb-3">
+                  Online Shop၊ အထည်ရောင်းသူနှင့် Brand များအတွက် Commercial Ads
+                </p>
+                <p className="text-slate-400 text-xs sm:text-[13px] leading-relaxed mb-3 sm:mb-6 font-normal">
+                  Turn plain product shots into commercial advertising masterworks. Fashion lookbooks on live models, Carrara marble & gold podiums, water splashes, and automotive showrooms.
+                </p>
+              </div>
+              {/* Tag Footer Area */}
+              <div className="pt-2 sm:pt-4 mt-auto">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">E-Commerce Categories:</p>
+                <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
+                  {['👗 Fashion Models', '🏛️ Marble Podium', '💧 Water Splash', '🚗 Car Showroom'].map((m) => (
+                    <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-teal-950/40 text-teal-200 font-medium border border-teal-500/20">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </article>
+          </ScrollReveal>
+
+          {/* Card 3: Photo Prompt Studio */}
+          <ScrollReveal delay={0.15} className="h-full">
+            <article 
+              onClick={() => handleEnterSection('photo-prompt')}
+              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-pink-500/20 hover:border-pink-400"
+              data-purpose="photo-studio-card"
+            >
+              <div className="absolute top-0 right-0 w-32 h-32 bg-pink-500/5 rounded-full blur-2xl pointer-events-none" />
+              <div>
+                {/* Header with Icon & Section Badge */}
+                <div className="flex items-center justify-between mb-4 sm:mb-6">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-pink-950/20 border border-pink-500/20 flex items-center justify-center text-pink-400 group-hover:scale-105 transition-transform duration-200">
+                    <Camera className="w-5 h-5 sm:w-6 sm:h-6" />
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-pink-400 bg-pink-950/40 uppercase border border-pink-500/30">
+                    <Menu className="w-3 h-3 text-pink-400" />
+                    WORKBENCH
+                  </span>
+                </div>
+                {/* Studio Title & Description */}
+                <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-white mb-2 sm:mb-3 tracking-tight">Photo Prompt Studio</h2>
+                <p className="text-slate-400 text-xs sm:text-[13px] leading-relaxed mb-3 sm:mb-6 font-normal">
+                  High-end photography workbench. Simulates 100MP medium-format optics, studio lighting rigs, multi-role reference compositing, and Vision Photo-to-Prompt.
+                </p>
+              </div>
+              {/* Tag Footer Area */}
+              <div className="pt-2 sm:pt-4 mt-auto">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">Optimized for Photo Engines:</p>
+                <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
+                  {['Midjourney v6.1', 'FLUX.1 Dev', 'SDXL 1.0', 'Ideogram 2', 'GPT Image'].map((m) => (
+                    <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-slate-900/80 text-slate-300 font-medium">
+                      {m}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </article>
+          </ScrollReveal>
+
+          {/* Card 4: Video Prompt Studio */}
+          <ScrollReveal delay={0.2} className="h-full">
+            <article 
               onClick={() => handleEnterSection('video-prompt')}
-              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full"
+              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-emerald-500/20 hover:border-emerald-400"
               data-purpose="video-studio-card"
             >
               <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/5 rounded-full blur-2xl pointer-events-none" />
               <div>
                 {/* Header with Icon & Section Badge */}
-                <div className="flex items-center justify-between mb-4 sm:mb-8">
+                <div className="flex items-center justify-between mb-4 sm:mb-6">
                   <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-[#05b187]/15 border border-[#05b187]/30 flex items-center justify-center text-[#05b187] group-hover:scale-105 transition-transform duration-200">
                     <Video className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-[#05b187] bg-[#05b187]/20 border border-[#05b187]/30 uppercase">
                     <Menu className="w-3 h-3 text-[#05b187]" />
-                    SECTION 01
+                    CINEMA
                   </span>
                 </div>
                 {/* Studio Title & Description */}
@@ -493,62 +619,23 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
             </article>
           </ScrollReveal>
 
-          {/* Card 2: Photo Prompt Studio */}
-          <ScrollReveal delay={0.2} className="h-full">
-            <article 
-              onClick={() => handleEnterSection('photo-prompt')}
-              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full"
-              data-purpose="photo-studio-card"
-            >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-pink-500/5 rounded-full blur-2xl pointer-events-none" />
-              <div>
-                {/* Header with Icon & Section Badge */}
-                <div className="flex items-center justify-between mb-4 sm:mb-8">
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-pink-950/20 flex items-center justify-center text-pink-400 group-hover:scale-105 transition-transform duration-200">
-                    <Camera className="w-5 h-5 sm:w-6 sm:h-6" />
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-pink-400 bg-pink-950/40 uppercase">
-                    <Menu className="w-3 h-3 text-pink-400" />
-                    SECTION 02
-                  </span>
-                </div>
-                {/* Studio Title & Description */}
-                <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-white mb-2 sm:mb-3 tracking-tight">Photo Prompt Studio</h2>
-                <p className="text-slate-400 text-xs sm:text-[13px] leading-relaxed mb-3 sm:mb-6 font-normal">
-                  High-end photography workbench. Simulates 100MP medium-format optics, studio lighting rigs, and includes multimodal Vision Photo-to-Prompt.
-                </p>
-              </div>
-              {/* Tag Footer Area */}
-              <div className="pt-2 sm:pt-4 mt-auto">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">Optimized for Photo Engines:</p>
-                <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-                  {['Midjourney v6.1', 'FLUX.1 Dev', 'SDXL 1.0', 'Ideogram 2', 'GPT Image'].map((m) => (
-                    <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-slate-900/80 text-slate-300 font-medium">
-                      {m}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </article>
-          </ScrollReveal>
-
-          {/* Card 3: Detail Burmese */}
-          <ScrollReveal delay={0.3} className="h-full">
+          {/* Card 5: Detail Burmese */}
+          <ScrollReveal delay={0.25} className="h-full">
             <article 
               onClick={() => handleEnterSection('detail-burmese')}
-              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full"
+              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-yellow-500/20 hover:border-yellow-400"
               data-purpose="burmese-studio-card"
             >
               <div className="absolute top-0 right-0 w-32 h-32 bg-yellow-500/5 rounded-full blur-2xl pointer-events-none" />
               <div>
                 {/* Header with Icon & Section Badge */}
-                <div className="flex items-center justify-between mb-4 sm:mb-8">
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-950/20 flex items-center justify-center text-yellow-400 group-hover:scale-105 transition-transform duration-200">
+                <div className="flex items-center justify-between mb-4 sm:mb-6">
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-amber-950/20 border border-yellow-500/20 flex items-center justify-center text-yellow-400 group-hover:scale-105 transition-transform duration-200">
                     <Layers className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-yellow-300 bg-amber-950/40 uppercase">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-yellow-300 bg-amber-950/40 uppercase border border-yellow-500/30">
                     <Menu className="w-3 h-3 text-yellow-400" />
-                    SECTION 03
+                    HERITAGE
                   </span>
                 </div>
                 {/* Studio Title, Burmese Subtitle & Description */}
@@ -564,7 +651,7 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
               <div className="pt-2 sm:pt-4 mt-auto">
                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">Integrated Utilities &amp; Rooms:</p>
                 <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-                  {['Wedding Studio (62+)', 'Prompt Matrix'].map((m) => (
+                  {['Wedding Studio (62+)', 'Prompt Matrix', 'Clothes Swap'].map((m) => (
                     <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-slate-900/80 text-slate-300 font-medium">
                       {m}
                     </span>
@@ -574,8 +661,8 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
             </article>
           </ScrollReveal>
 
-          {/* Card 4: Community Showcase & Remix Hub */}
-          <ScrollReveal delay={0.4} className="h-full">
+          {/* Card 6: Community Showcase & Remix Hub */}
+          <ScrollReveal delay={0.3} className="h-full">
             <article 
               onClick={() => handleEnterSection('community')}
               className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-emerald-500/25 hover:border-emerald-500/60"
@@ -584,13 +671,13 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
               <div className="absolute top-0 right-0 w-32 h-32 bg-emerald-500/10 rounded-full blur-2xl pointer-events-none" />
               <div>
                 {/* Header with Icon & Section Badge */}
-                <div className="flex items-center justify-between mb-4 sm:mb-8">
+                <div className="flex items-center justify-between mb-4 sm:mb-6">
                   <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-emerald-950/30 border border-emerald-500/30 flex items-center justify-center text-emerald-400 group-hover:scale-105 transition-transform duration-200">
                     <Sparkles className="w-5 h-5 sm:w-6 sm:h-6" />
                   </div>
                   <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-emerald-300 bg-emerald-950/50 uppercase border border-emerald-500/30">
                     <Menu className="w-3 h-3 text-emerald-400" />
-                    SECTION 04
+                    SHOWCASE
                   </span>
                 </div>
                 {/* Studio Title & Description */}
