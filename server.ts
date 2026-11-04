@@ -4830,6 +4830,66 @@ app.post("/api/photo-studio/generate-image", async (req, res) => {
   });
 });
 
+// Online Shop Studio: Simultaneous AI Burmese Marketing Content + Boosting Strategy Generator
+app.post("/api/shop-studio/generate-campaign", async (req, res) => {
+  try {
+    const {
+      productName = "Premium Product",
+      category = "product",
+      price = "",
+      oldPrice = "",
+      badge = "",
+      shopFooter = "",
+      campaignGoal = "messenger_sales",
+      targetAudience = "all_myanmar",
+      budgetTier = "growth_15",
+      customIntention = "",
+      sellingPoints = []
+    } = req.body || {};
+
+    const ai = getGeminiClient();
+    const systemInstruction = `You are Myanmar's #1 E-Commerce Digital Marketing Strategist & Copywriter.
+Given the seller's product details, campaign goal, target audience, budget tier, and custom intention, output a valid JSON object (no markdown fences) with these exact keys:
+- "promoPost": High-converting Burmese Facebook sales post (with emojis, hook, bullet points incorporating customIntention & sellingPoints, price, urgency, COD/CB CTA, and hashtags).
+- "storyPost": Engaging Burmese storytelling & trust-building post highlighting product value and customer transformation.
+- "tiktokScript": 15-second TikTok/Reels Burmese voiceover script with [0:00-0:03 Hook], [0:03-0:10 Body], [0:10-0:15 CTA] and visual camera cues.
+- "autoReply": Burmese Pinned Comment + Messenger Auto-Reply template for customers who comment "Price" or message CB.
+- "visualDirectiveEn": A concise 1-sentence English photography lighting & composition directive matching the seller's campaign goal and custom intention.`;
+
+    const promptText = `Product: ${productName} (Category: ${category})
+Sale Price: ${price} (Original: ${oldPrice})
+Promo Badge: ${badge}
+Shop Info: ${shopFooter}
+Campaign Goal: ${campaignGoal}
+Target Audience: ${targetAudience}
+Daily Boosting Budget: ${budgetTier}
+Seller Custom Intention / Benefits: ${customIntention}
+Key Selling Points: ${Array.isArray(sellingPoints) ? sellingPoints.join(", ") : ""}`;
+
+    const response = await generateContentWithFallback(ai, {
+      contents: promptText,
+      config: {
+        systemInstruction,
+        temperature: 0.65,
+      },
+    });
+
+    const rawText = (response?.text || "").trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
+    const parsed = JSON.parse(rawText);
+    return res.json({
+      success: true,
+      campaign: parsed
+    });
+  } catch (err: any) {
+    // Graceful deterministic fallback handled seamlessly by client/server
+    return res.json({
+      success: false,
+      fallback: true,
+      notice: err?.message || "Using built-in Myanmar Marketing Intelligence engine"
+    });
+  }
+});
+
 // Dedicated AI Image Enhancement Controller Endpoints (Fal.ai & OpenRouter)
 app.post("/api/ai/skin-retouch", handleSkinRetouch);
 app.post("/api/ai/virtual-makeup", handleVirtualMakeup);
