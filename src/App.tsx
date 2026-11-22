@@ -109,7 +109,16 @@ const CLEAN_RESET_SELECTION: MatrixSelection = {
 };
 
 export default function App() {
-  const [isLandingPage, setIsLandingPage] = useState<boolean>(false);
+  const [isLandingPage, setIsLandingPage] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      // If user specifically navigates to #app or #admin, skip landing
+      if (window.location.hash === '#app' || window.location.hash === '#admin' || window.location.pathname.startsWith('/admin')) {
+        return false;
+      }
+    }
+    // Start on the Landing Page by default for all visitors
+    return true;
+  });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
   const [authTargetSection, setAuthTargetSection] = useState<string | undefined>(undefined);
@@ -267,7 +276,13 @@ export default function App() {
   };
 
   const handleSignInFromLanding = () => {
-    setIsLandingPage(false);
+    const session = SupabaseService.getSession();
+    if (session?.user?.id) {
+      setIsLandingPage(false);
+    } else {
+      setAuthModalMode('signin');
+      setIsAuthModalOpen(true);
+    }
   };
 
   const handleSendToPhotoPromptStudio = (
@@ -528,7 +543,7 @@ export default function App() {
                 onSignIn={handleSignInFromLanding}
                 language={language}
                 onLanguageChange={setLanguage}
-                isLoggedIn={true}
+                isLoggedIn={Boolean(SupabaseService.getSession()?.user?.id)}
                 onOpenScenes={() => {
                   setIsLandingPage(false);
                   setActiveMainSection('community');
