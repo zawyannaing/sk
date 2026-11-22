@@ -190,11 +190,6 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
   }, []);
 
   const handleEnterSection = (section: MainSectionType) => {
-    const session = SupabaseService.getSession();
-    if (!session) {
-      window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: section } }));
-      return;
-    }
     onSelectSection(section);
   };
 
@@ -340,28 +335,16 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
           )}
 
           {/* DAILY 250 GIFT BUTTON (Opens Top-Up & Daily Claim) */}
-          {isLoggedIn ? (
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
-              className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/35 hover:bg-amber-500/25 transition duration-200 cursor-pointer shadow-sm active:scale-95 shrink-0"
-              title="Claim Daily 250 Free Credits or Top-Up Credits"
-            >
-              <Gift className="w-3.5 h-3.5 text-amber-400 animate-pulse shrink-0" />
-              <span className="hidden sm:inline">Free 250 Daily</span>
-              <span className="sm:hidden font-mono text-[10px] font-bold">+250</span>
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('open-supabase-auth'))}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-1.5 rounded-full text-xs font-semibold tracking-wide text-slate-200 hover:text-white glass-pill transition duration-200 cursor-pointer shadow-sm active:scale-95 shrink-0"
-              title="Login / Sign In"
-            >
-              <LogIn className="w-3.5 h-3.5 text-emerald-400" />
-              <span>Login</span>
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
+            className="inline-flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold text-amber-300 bg-amber-500/15 border border-amber-500/35 hover:bg-amber-500/25 transition duration-200 cursor-pointer shadow-sm active:scale-95 shrink-0"
+            title="Claim Daily 250 Free Credits or Top-Up Credits"
+          >
+            <Gift className="w-3.5 h-3.5 text-amber-400 animate-pulse shrink-0" />
+            <span className="hidden sm:inline">Free 250 Daily</span>
+            <span className="sm:hidden font-mono text-[10px] font-bold">+250</span>
+          </button>
         </div>
       </header>
 
@@ -454,53 +437,11 @@ export const MainPortalHub: React.FC<MainPortalHubProps> = ({
           </div>
         </ScrollReveal>
 
-        {/* 🌟 6 Workstations Grid (borderless glass cards) */}
+        {/* 🌟 Workstations Grid (borderless glass cards) */}
         <section className="w-full grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-5 lg:gap-6" data-purpose="workstation-cards">
           
-          {/* Card 1: 1-Click Viral Preset Packs */}
+          {/* Card 1: Online Shop Product Studio */}
           <ScrollReveal delay={0.05} className="h-full">
-            <article 
-              onClick={() => handleEnterSection('preset-packs')}
-              className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-purple-500/30 hover:border-purple-400 bg-gradient-to-br from-purple-950/20 via-zinc-900/90 to-transparent"
-              data-purpose="preset-packs-card"
-            >
-              <div className="absolute top-0 right-0 w-32 h-32 bg-purple-500/10 rounded-full blur-2xl pointer-events-none" />
-              <div>
-                {/* Header with Icon & Section Badge */}
-                <div className="flex items-center justify-between mb-4 sm:mb-6">
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-purple-950/40 border border-purple-500/40 flex items-center justify-center text-purple-300 group-hover:scale-105 transition-transform duration-200">
-                    <Sparkles className="w-5 h-5 sm:w-6 sm:h-6 text-purple-400" />
-                  </div>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 rounded-md text-[10px] font-bold tracking-widest text-purple-300 bg-purple-950/60 border border-purple-500/40 uppercase">
-                    <Sparkles className="w-3 h-3 text-purple-400" />
-                    VIRAL #1
-                  </span>
-                </div>
-                {/* Studio Title & Description */}
-                <h2 className="text-lg sm:text-xl lg:text-2xl font-bold text-white mb-1.5 sm:mb-2 tracking-tight">1-Click Preset Packs</h2>
-                <p className="font-myanmar text-purple-300/90 text-[11px] sm:text-[13px] font-medium leading-relaxed mb-2 sm:mb-3">
-                  ကလစ်တစ်ချက်နှိပ် အသင့်သုံး ဓာတ်ပုံ Pack များ (Prompt ရေးစရာမလို)
-                </p>
-                <p className="text-slate-400 text-xs sm:text-[13px] leading-relaxed mb-3 sm:mb-6 font-normal">
-                  Upload 1 portrait &rarr; Instant professional LinkedIn headshots, university graduation gown, pre-wedding couples, and luxury travel photos with 100% face likeness lock.
-                </p>
-              </div>
-              {/* Tag Footer Area */}
-              <div className="pt-2 sm:pt-4 mt-auto">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-2 sm:mb-3">Trending Packs:</p>
-                <div className="flex flex-wrap gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-                  {['👔 LinkedIn', '📰 Forbes/Vogue', '🎓 Convocation', '👰 Wedding', '🇲🇲 Royal', '✈️ Travel', '🧙‍♂️ Sci-Fi'].map((m) => (
-                    <span key={m} className="px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-md bg-purple-950/40 text-purple-200 font-medium border border-purple-500/20">
-                      {m}
-                    </span>
-                  ))}
-                </div>
-              </div>
-            </article>
-          </ScrollReveal>
-
-          {/* Card 2: Online Shop Product Studio */}
-          <ScrollReveal delay={0.1} className="h-full">
             <article 
               onClick={() => handleEnterSection('product-studio')}
               className="glass-card rounded-2xl p-4 sm:p-6 lg:p-7 flex flex-col justify-between transition duration-300 relative group overflow-hidden cursor-pointer h-full border border-teal-500/30 hover:border-teal-400 bg-gradient-to-br from-teal-950/20 via-zinc-900/90 to-transparent"

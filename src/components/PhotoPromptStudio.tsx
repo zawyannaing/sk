@@ -8,7 +8,7 @@ import {
   User, HelpCircle, Maximize2, Scan, Grid, List, Scissors, ZoomIn, ZoomOut,
   History, Palette, Brush, Pin, Key,
   RotateCcw, RotateCw, Eraser, Square, MoveUpRight, MapPin,
-  MoreHorizontal, Cpu
+  MoreHorizontal, Cpu, Users
 } from 'lucide-react';
 import type { NavView } from './Sidebar';
 import { SupabaseService } from '../utils/supabaseClient';
@@ -19,6 +19,8 @@ import { ShareToCommunityModal } from './dashboard/ShareToCommunityModal';
 import { useAreaEdit } from '../hooks/useAreaEdit';
 import { LOCATION_REFERENCE_MAP } from '../data/presetData';
 import { SCENES_550_COLLECTION } from '../data/scenes550Data';
+import { adaptPromptForGenderAndRealism, type GenderAdaptationMode } from '../utils/promptBuilder';
+import { WeddingCoupleGalleryModal, type CoupleAppliedPayload } from './wedding/WeddingCoupleGalleryModal';
 
 // Helper to find curated location reference background plate ONLY when explicitly requested in prompt
 function findBackgroundPlateForPrompt(
@@ -608,6 +610,18 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
   const currentTierObj = RESOLUTION_TIERS.find(t => t.id === resolutionTier) || RESOLUTION_TIERS[1];
   const [count, setCount] = useState(1);
   const [polish, setPolish] = useState(true);
+  const [identityMode, setIdentityMode] = useState<GenderAdaptationMode>('auto');
+
+  const effectiveIdentity = useMemo((): GenderAdaptationMode => {
+    if (prompt.includes('[MALE IDENTITY DIRECTIVE]') || prompt.includes('Burmese gentleman') || prompt.includes('Taikpon')) return 'male';
+    if (prompt.includes('[FEMALE IDENTITY DIRECTIVE]') || prompt.includes('Burmese noblewoman') || prompt.includes('Htamein')) return 'female';
+    if (prompt.includes('[COUPLE IDENTITY DIRECTIVE]') || prompt.includes('husband and wife') || prompt.includes('bride and groom')) return 'couple';
+    return identityMode;
+  }, [prompt, identityMode]);
+
+  const is35mmActive = useMemo(() => {
+    return prompt.includes('Raw 35mm optical photograph') || prompt.includes('Hasselblad X2D');
+  }, [prompt]);
 
   // User credit balance state synced with Supabase
   const [userCredits, setUserCredits] = useState<number>(0);
@@ -995,6 +1009,68 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
   const currentToolMeta = STUDIO_TOOLS.find(t => t.id === activeTool) || STUDIO_TOOLS[0];
   const activeRefPhoto = uploadedRefImages.find(img => img.id === activeRefId) || uploadedRefImages[0] || null;
   const activeP2pPhoto = p2pImages.find(img => img.id === p2pActiveId) || p2pImages[0] || null;
+
+  // Wedding Couple Template Gallery State & Handler
+  const [showWeddingCoupleModal, setShowWeddingCoupleModal] = useState<boolean>(false);
+
+  const handleApplyWeddingTemplate = (payload: CoupleAppliedPayload) => {
+    const { template, bridePhoto, groomPhoto, couplePhoto, generatedPrecisionPrompt } = payload;
+
+    setPrompt(generatedPrecisionPrompt || template.masterPrompt);
+    if (template.aspectRatio && RATIOS.some(r => r.id === template.aspectRatio)) {
+      setRatio(template.aspectRatio);
+    }
+    setIdentityMode('couple');
+
+    const newRefs: UploadedRefPhoto[] = [];
+
+    // Reference Photo #1: Base Wedding Template Canvas & Environmental Lighting
+    newRefs.push({
+      id: `template-${Date.now()}`,
+      url: template.imageUrl,
+      name: `Ref #1: ${template.titleEn} (Template Canvas & Lighting)`,
+      role: 'outfit'
+    });
+
+    // Reference Photo #2: Bride Face
+    if (bridePhoto) {
+      newRefs.push({
+        id: `bride-${Date.now() + 1}`,
+        url: bridePhoto,
+        name: 'Ref #2: Bride Face Identity (သတို့သမီး Zone 1)',
+        role: 'character'
+      });
+    }
+
+    // Reference Photo #3: Groom Face
+    if (groomPhoto) {
+      newRefs.push({
+        id: `groom-${Date.now() + 2}`,
+        url: groomPhoto,
+        name: 'Ref #3: Groom Face Identity (သတို့သား Zone 2)',
+        role: 'character'
+      });
+    }
+
+    // Reference Photo #2 (Alternative Single Couple Mode)
+    if (couplePhoto) {
+      newRefs.push({
+        id: `couple-${Date.now() + 3}`,
+        url: couplePhoto,
+        name: 'Ref #2: Couple Likeness (စုံတွဲမျက်နှာ)',
+        role: 'character'
+      });
+    }
+
+    setUploadedRefImages(newRefs);
+    setActiveRefId(newRefs[0]?.id || null);
+
+    flash(
+      'info',
+      `✨ 💍 "${template.titleMm}" - Precision Dual-Zone Face Lock & Lighting Harmonization စနစ်ဖြင့် အသင့်ပြင်ဆင်ပြီးပါပြီ!`,
+      5000
+    );
+  };
 
   // Sync incoming prompt / aspect ratio / reference image from Detail Burmese Studio
   useEffect(() => {
@@ -1431,21 +1507,75 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
       const data = await res.json();
       const a = data?.analysis;
       const extracted = cleanForImage(a?.masterPrompt || a?.fluxPrompt || a?.sdxlPrompt || '');
-      if (extracted) {
+
+      const genderRaw = (
+        (a?.subjectDetails?.gender || '') + ' ' +
+        (a?.subjectDetails?.hairStyle || '') + ' ' +
+        (a?.wardrobeDetails?.garmentType || '') + ' ' +
+        extracted
+      ).toLowerCase();
+
+      let detectedMode: GenderAdaptationMode = 'auto';
+
+      if (/\b(family|parents|father\s+and\s+mother|children|kids|baby|toddler|group|မိသားစု)\b/i.test(genderRaw)) {
+        detectedMode = 'family';
+      } else if (/\b(couple|two\s*people|husband\s*and\s*wife|bride\s*and\s*groom|man\s*and\s*woman|စုံတွဲ|မောင်နှံ)\b/i.test(genderRaw)) {
+        detectedMode = 'couple';
+      } else if (/\b(man|male|boy|gentleman|guy|groom|prince|king|nobleman|monk|taikpon|paso|gaungbaung|ယောကျား|အမျိုးသား)\b/i.test(genderRaw) && !/\b(woman|female|lady|girl|bride|princess|queen|noblewoman|htamein|sadon)\b/i.test(genderRaw)) {
+        detectedMode = 'male';
+      } else if (/\b(woman|female|lady|girl|bride|princess|queen|noblewoman|htamein|yinzi|yinbon|sadon|အမျိုးသမီး|မိန်းမ)\b/i.test(genderRaw)) {
+        detectedMode = 'female';
+      }
+
+      if (extracted || a) {
+        if (detectedMode !== 'auto') {
+          setIdentityMode(detectedMode);
+        }
         setPrompt(prev => {
-          if (!prev.trim() || prev.length < 50) {
-            return extracted;
+          let basePrompt = prev.trim();
+          if (!basePrompt || basePrompt.length < 50) {
+            basePrompt = extracted;
           }
-          if (!prev.includes('exact facial likeness') && !prev.includes('preserved facial identity')) {
-            return `100% exact facial likeness, identical eyes, nose, lips, facial bone geometry, natural epidermal skin micro-pores, preserved facial identity, zero face alteration, same person from reference photo. ${prev}`;
+
+          if (detectedMode !== 'auto') {
+            const adapted = adaptPromptForGenderAndRealism(basePrompt, detectedMode, true);
+            basePrompt = adapted.prompt;
+          } else {
+            const adapted = adaptPromptForGenderAndRealism(basePrompt, 'auto', true);
+            basePrompt = adapted.prompt;
           }
-          return prev;
+
+          if (!basePrompt.includes('exact facial likeness') && !basePrompt.includes('preserved facial identity')) {
+            return `100% exact facial likeness, identical eyes, nose, lips, facial bone geometry, natural epidermal skin micro-pores, preserved facial identity, zero face alteration, same person from reference photo. ${basePrompt}`;
+          }
+          return basePrompt;
         });
-        flash(
-          'info',
-          '🔒 Character auto-detected! 100% facial likeness & geometry locked into prompt.',
-          4500
-        );
+
+        if (detectedMode === 'male') {
+          flash(
+            'info',
+            '🤖 Vision AI Auto-Detect: အမျိုးသား (Male) အဖြစ် သိရှိပြီး တိုက်ပုံ + ပိုးပုဆိုး + ခေါင်းပေါင်းနှင့် 100% Reality သို့ အလိုအလျောက် ပြောင်းလဲပေးလိုက်ပါပြီ!',
+            5000
+          );
+        } else if (detectedMode === 'female') {
+          flash(
+            'info',
+            '🤖 Vision AI Auto-Detect: အမျိုးသမီး (Female) အဖြစ် သိရှိပြီး လွန်းရာကျော်ချိတ် ထဘီ + စံပယ်တင်ဆံထုံးနှင့် 100% Reality သို့ အလိုအလျောက် ချိန်ညှိပေးလိုက်ပါပြီ!',
+            5000
+          );
+        } else if (detectedMode === 'couple') {
+          flash(
+            'info',
+            '🤖 Vision AI Auto-Detect: စုံတွဲ မင်္ဂလာမောင်နှံ (Couple) အဖြစ် သီးခြားစီ ခွဲခြားသတ်မှတ်ပေးလိုက်ပါပြီ!',
+            5000
+          );
+        } else {
+          flash(
+            'info',
+            '🔒 Vision AI: Character auto-detected with 100% face likeness and raw photorealism locked.',
+            4500
+          );
+        }
       }
     } catch (err) {
       console.warn('Auto-detect character notice:', err);
@@ -4062,6 +4192,32 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
                   </button>
                 </div>
 
+                {/* Wedding Couple Template Gallery Quick Banner */}
+                <div
+                  onClick={() => setShowWeddingCoupleModal(true)}
+                  className="rounded-xl border border-rose-500/30 bg-gradient-to-r from-rose-950/40 via-pink-950/25 to-amber-950/25 hover:from-rose-950/60 hover:to-amber-950/40 p-2.5 flex items-center justify-between cursor-pointer transition-all group shadow-xs hover:border-rose-500/50 active:scale-[0.99]"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-rose-500 to-amber-500 flex items-center justify-center text-white shrink-0 shadow-sm">
+                      <Heart className="w-4 h-4 fill-white text-white" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold text-white group-hover:text-rose-200 transition-colors truncate">
+                          💍 Wedding Couple Gallery
+                        </span>
+                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold">
+                          DUAL FACE SWAP
+                        </span>
+                      </div>
+                      <p className="text-[10px] text-zinc-400 truncate mt-0.5">
+                        မင်္ဂလာစုံတွဲ အလှပုံ Templates & Optical Realism
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-zinc-500 group-hover:text-rose-300 group-hover:translate-x-0.5 transition-all shrink-0" />
+                </div>
+
                 {/* Sub-card: Visual References with Dropzone (Matches Reference Screenshot) */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
@@ -4169,8 +4325,126 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
                   </div>
                 )}
 
-                {/* Textarea Box with Inner Bottom Toolbar */}
-                <div className="rounded-xl border border-zinc-800/80 bg-black/30 p-3 space-y-2 focus-within:border-emerald-500/50 transition-colors">
+                {/* Textarea Box with Integrated Minimalist Controls */}
+                <div className="rounded-2xl border border-zinc-800/80 bg-black/40 p-3 space-y-2.5 focus-within:border-zinc-700 transition-colors shadow-sm">
+                  {/* Clean Minimalist Identity & 35mm Reality Controls */}
+                  <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-800/60 flex-wrap sm:flex-nowrap">
+                    {/* Left: Sleek Segmented Identity Tabs */}
+                    <div className="inline-flex items-center gap-0.5 bg-zinc-900/90 border border-zinc-800/80 rounded-lg p-0.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIdentityMode('auto');
+                          const res = adaptPromptForGenderAndRealism(prompt, 'auto');
+                          setPrompt(res.prompt);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                          effectiveIdentity === 'auto'
+                            ? 'bg-zinc-800 text-zinc-100 shadow-xs'
+                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+                        }`}
+                      >
+                        Auto
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIdentityMode('male');
+                          const res = adaptPromptForGenderAndRealism(prompt, 'male');
+                          setPrompt(res.prompt);
+                          flash('info', 'အမျိုးသား (တိုက်ပုံ + ပိုးပုဆိုး + ခေါင်းပေါင်း) သို့ ပြောင်းလဲပြီးပါပြီ', 2000);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                          effectiveIdentity === 'male'
+                            ? 'bg-zinc-800 text-zinc-100 shadow-xs'
+                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+                        }`}
+                      >
+                        အမျိုးသား
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIdentityMode('female');
+                          const res = adaptPromptForGenderAndRealism(prompt, 'female');
+                          setPrompt(res.prompt);
+                          flash('info', 'အမျိုးသမီး (လွန်းရာကျော်ချိတ်ထဘီ + စံပယ်တင်ဆံထုံး) သို့ ပြောင်းလဲပြီးပါပြီ', 2000);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                          effectiveIdentity === 'female'
+                            ? 'bg-zinc-800 text-zinc-100 shadow-xs'
+                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+                        }`}
+                      >
+                        အမျိုးသမီး
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIdentityMode('couple');
+                          const res = adaptPromptForGenderAndRealism(prompt, 'couple');
+                          setPrompt(res.prompt);
+                          flash('info', 'စုံတွဲ မင်္ဂလာမောင်နှံ သို့ ပြောင်းလဲပြီးပါပြီ', 2000);
+                        }}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-medium transition-all cursor-pointer ${
+                          effectiveIdentity === 'couple'
+                            ? 'bg-zinc-800 text-zinc-100 shadow-xs'
+                            : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800/40'
+                        }`}
+                      >
+                        စုံတွဲ
+                      </button>
+                    </div>
+
+                    {/* Right: Minimalist Actions (35mm Reality + Wedding Gallery + Auto-Detect) */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setShowWeddingCoupleModal(true)}
+                        className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-rose-950/30 hover:bg-rose-900/40 border border-rose-500/30 text-rose-300 hover:text-white transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95"
+                        title="Wedding Couple Template Gallery (မင်္ဂလာစုံတွဲ အလှပုံ Templates & Dual Face Swap)"
+                      >
+                        <Heart className="w-3.5 h-3.5 text-rose-400 fill-rose-400/30" />
+                        <span>Wedding Gallery</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const res = adaptPromptForGenderAndRealism(prompt, effectiveIdentity, true);
+                          setPrompt(res.prompt);
+                          flash('info', '35mm Optical Photorealism ထည့်သွင်းပြီးပါပြီ', 2000);
+                        }}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 border ${
+                          is35mmActive
+                            ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                            : 'bg-zinc-900/90 hover:bg-zinc-800 border-zinc-800/80 text-zinc-400 hover:text-zinc-200'
+                        }`}
+                        title="Raw 35mm Optical Photorealism (Hasselblad X2D 100C & Portra 400)"
+                      >
+                        <Camera className={`w-3.5 h-3.5 ${is35mmActive ? 'text-emerald-400' : 'text-zinc-400'}`} />
+                        <span>35mm Reality</span>
+                        {is35mmActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 inline-block" />}
+                      </button>
+
+                      {uploadedRefImages.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => handleAutoDetectCharacter()}
+                          disabled={isAutoDetectingFace}
+                          className="px-2.5 py-1 rounded-lg text-[11px] font-medium bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800/80 text-zinc-400 hover:text-zinc-200 transition-all flex items-center gap-1.5 cursor-pointer shadow-xs active:scale-95 disabled:opacity-40"
+                          title="Vision AI ဖြင့် ပုံမှ ကျား/မ နှင့် ဝတ်စုံကို Auto-Detect စစ်ဆေးမည်"
+                        >
+                          {isAutoDetectingFace ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-zinc-400" />
+                          ) : (
+                            <Scan className="w-3.5 h-3.5 text-zinc-400" />
+                          )}
+                          <span>Auto-Detect</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
                   <textarea
                     value={prompt}
                     onChange={e => setPrompt(e.target.value)}
@@ -5612,26 +5886,21 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
                           type="button"
                           onClick={async () => {
                             const testKey = tempSeedreamApiKey.trim() || seedreamApiKey.trim();
-                            if (!testKey) {
-                              setSeedreamKeyStatus({
-                                checked: true,
-                                valid: true,
-                                message: 'Using server default OPENROUTER_API_KEY from environment.'
-                              });
-                              return;
-                            }
                             setIsTestingSeedreamKey(true);
                             setSeedreamKeyStatus(null);
                             try {
                               const res = await fetch('/api/openrouter/check', {
-                                headers: { 'x-openrouter-key': testKey }
+                                headers: testKey ? { 'x-openrouter-key': testKey } : {}
                               });
                               const data = await res.json();
                               if (data.valid) {
+                                const creds = typeof data?.data?.limit_remaining === 'number'
+                                  ? ` (Credits remaining: $${data.data.limit_remaining.toFixed(2)})`
+                                  : '';
                                 setSeedreamKeyStatus({
                                   checked: true,
                                   valid: true,
-                                  message: 'Connection verified! Key is valid and active on OpenRouter.'
+                                  message: `Connection verified! OpenRouter key is active${creds}.`
                                 });
                               } else {
                                 setSeedreamKeyStatus({
@@ -9072,6 +9341,35 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
 
             {/* Tools List */}
             <div className="flex-1 overflow-y-auto p-3 sm:p-4 space-y-2.5 scrollbar-thin">
+              {/* Wedding Couple Studio Special Feature */}
+              <div
+                onClick={() => {
+                  setToolsModalOpen(false);
+                  setShowWeddingCoupleModal(true);
+                }}
+                className="p-3 rounded-2xl flex items-center justify-between gap-3 cursor-pointer transition-all border bg-gradient-to-r from-rose-950/40 via-pink-950/30 to-amber-950/25 border-rose-500/40 hover:border-rose-400 shadow-md shadow-rose-950/20"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 flex items-center justify-center text-white shadow-md shadow-rose-500/30 shrink-0">
+                    <Heart className="w-6 h-6 fill-white text-white" />
+                  </div>
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs sm:text-sm font-bold text-white truncate">
+                        Wedding Couple Studio
+                      </span>
+                      <span className="px-1.5 py-0.2 rounded-full bg-rose-500/20 text-rose-300 text-[9px] font-extrabold border border-rose-500/30">
+                        NEW ✨
+                      </span>
+                    </div>
+                    <span className="text-[11px] text-zinc-300 line-clamp-1 mt-0.5">
+                      မင်္ဂလာစုံတွဲ အလှပုံ Templates & Dual Face Swap
+                    </span>
+                  </div>
+                </div>
+                <ChevronRight className="w-4 h-4 text-rose-300 shrink-0" />
+              </div>
+
               {STUDIO_TOOLS.map(t => {
                 const isSelected = activeTool === t.id;
                 return (
@@ -9407,6 +9705,14 @@ export const PhotoPromptStudio: React.FC<PhotoPromptStudioProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Wedding Couple Template Gallery & Dual Face Swap Modal */}
+      <WeddingCoupleGalleryModal
+        isOpen={showWeddingCoupleModal}
+        onClose={() => setShowWeddingCoupleModal(false)}
+        onApplyTemplate={handleApplyWeddingTemplate}
+        flash={flash}
+      />
 
     </div>
   );

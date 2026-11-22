@@ -7,7 +7,8 @@ import {
   CheckCheck, Hand, Gem, Smartphone, Footprints,
   Palette, FileText, BadgePercent, Target, TrendingUp,
   Users, BarChart3, Megaphone, Type, Layout, Sliders,
-  Eye, ChevronDown, ChevronUp, PlusCircle
+  Eye, ChevronDown, ChevronUp, PlusCircle,
+  Key, Lock, EyeOff, RotateCw, CheckCircle, X
 } from 'lucide-react';
 import { SupabaseService } from '../utils/supabaseClient';
 import { StorageService } from '../utils/storageService';
@@ -875,8 +876,97 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
       ? `"${customFontFamily.trim()}", "Noto Sans Myanmar", "Padauk", sans-serif`
       : currentFontObj.cssFont;
 
-  // Sync user credits
+  // API Key Management & Diagnostics Modal
+  interface ApiProviderMeta {
+    provider: string;
+    label: string;
+    isConfigured: boolean;
+    last4: string;
+    status: string;
+    updated_at: string;
+  }
+  const [isApiKeysModalOpen, setIsApiKeysModalOpen] = useState<boolean>(false);
+  const [apiProviders, setApiProviders] = useState<ApiProviderMeta[]>([]);
+  const [loadingApiKeys, setLoadingApiKeys] = useState<boolean>(false);
+  const [testingApiKey, setTestingApiKey] = useState<string | null>(null);
+  const [apiTestResults, setApiTestResults] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const [editingProvider, setEditingProvider] = useState<string | null>(null);
+  const [newApiKeyInput, setNewApiKeyInput] = useState<string>('');
+  const [showKeyInput, setShowKeyInput] = useState<boolean>(false);
+  const [savingKey, setSavingKey] = useState<boolean>(false);
+  const [keyNotice, setKeyNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  const loadApiProviders = async () => {
+    setLoadingApiKeys(true);
+    try {
+      const res = await fetch('/api/admin/keys');
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.providers) {
+          setApiProviders(data.providers);
+        }
+      }
+    } catch (err) {
+      console.warn('Failed to fetch API providers status', err);
+    } finally {
+      setLoadingApiKeys(false);
+    }
+  };
+
+  const handleTestApiKey = async (provider: string) => {
+    setTestingApiKey(provider);
+    try {
+      const res = await fetch('/api/admin/keys/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider })
+      });
+      const data = await res.json();
+      setApiTestResults(prev => ({
+        ...prev,
+        [provider]: { ok: !!data.ok, message: data.message || (data.ok ? 'Operational' : 'Test failed') }
+      }));
+    } catch (err: any) {
+      setApiTestResults(prev => ({
+        ...prev,
+        [provider]: { ok: false, message: err?.message || 'Network check failed' }
+      }));
+    } finally {
+      setTestingApiKey(null);
+    }
+  };
+
+  const handleSaveApiKey = async (provider: string) => {
+    if (!newApiKeyInput.trim()) return;
+    setSavingKey(true);
+    setKeyNotice(null);
+    try {
+      const res = await fetch('/api/admin/keys/rotate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ provider, secretKey: newApiKeyInput.trim() })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setKeyNotice({ type: 'success', text: `API Key for ${provider} has been updated!` });
+        setNewApiKeyInput('');
+        setEditingProvider(null);
+        await loadApiProviders();
+        // Immediately test the newly rotated key
+        handleTestApiKey(provider);
+      } else {
+        setKeyNotice({ type: 'error', text: data.error || 'Failed to update key' });
+      }
+    } catch (err: any) {
+      setKeyNotice({ type: 'error', text: err?.message || 'Network error updating key' });
+    } finally {
+      setSavingKey(false);
+    }
+  };
+
+  // Sync user credits and load API provider status
   useEffect(() => {
+    loadApiProviders();
     const session = SupabaseService.getSession();
     if (session?.user?.id) {
       SupabaseService.getUserProfile(session.user.id).then(res => {
@@ -1726,15 +1816,6 @@ ${currentGoalObj.conversionTipMm}`;
                 <>
                   <button
                     type="button"
-                    onClick={() => onNavigateToSection('preset-packs')}
-                    className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
-                  >
-                    <Sparkles className="w-3 h-3 text-purple-400" />
-                    <span>1-Click Presets</span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => onNavigateToSection('photo-prompt')}
                     className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer hidden md:flex"
                   >
@@ -1756,6 +1837,25 @@ ${currentGoalObj.conversionTipMm}`;
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {/* API Keys Management & Live Connectivity */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsApiKeysModalOpen(true);
+                loadApiProviders();
+              }}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800 text-teal-300 hover:text-white border border-teal-500/40 text-xs font-semibold transition-all cursor-pointer shadow-xs active:scale-95"
+              title="Test and configure API keys (Fal.ai Flux.1, OpenRouter, Gemini, RMBG)"
+            >
+              <Key className="w-3.5 h-3.5 text-teal-400" />
+              <span className="hidden sm:inline">API Keys</span>
+              {apiProviders.some(p => p.isConfigured) ? (
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              ) : (
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+              )}
+            </button>
+
             <button
               type="button"
               onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
@@ -3294,6 +3394,274 @@ ${currentGoalObj.conversionTipMm}`;
           </div>
         )}
       </main>
+
+      {/* ========== API KEY MANAGEMENT & TEST MODAL ========== */}
+      {isApiKeysModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-[#12131a] border border-zinc-800 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-4 sm:p-5 border-b border-zinc-800/80 flex items-center justify-between bg-zinc-950/60">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-teal-500/10 border border-teal-500/30 flex items-center justify-center text-teal-400">
+                  <Key className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    Online Shop Studio API Keys & Test
+                    <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-teal-500/20 text-teal-300 border border-teal-500/40">
+                      Live
+                    </span>
+                  </h3>
+                  <p className="text-xs text-zinc-400">
+                    Test connection, configure, and rotate API keys directly from this studio.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsApiKeysModalOpen(false);
+                  setEditingProvider(null);
+                  setKeyNotice(null);
+                }}
+                className="p-1.5 rounded-lg text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-4 flex-1">
+              {/* Notice Banner */}
+              {keyNotice && (
+                <div
+                  className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${
+                    keyNotice.type === 'success'
+                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                      : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  }`}
+                >
+                  {keyNotice.type === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                  )}
+                  <span>{keyNotice.text}</span>
+                </div>
+              )}
+
+              {/* Quick instructions in Burmese & English */}
+              <div className="p-3.5 rounded-xl bg-zinc-900/60 border border-zinc-800/80 text-xs text-zinc-300 space-y-1 font-myanmar">
+                <div className="font-semibold text-teal-300 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Online Shop Studio တွင် အသုံးပြုသော AI ဝန်ဆောင်မှုများ</span>
+                </div>
+                <p className="text-zinc-400 leading-relaxed text-[11px]">
+                  • <strong>Fal.ai (Flux.1)</strong>: Commercial Product Placement ပုံထုတ်ရန် သုံးပါသည်<br />
+                  • <strong>OpenRouter / Gemini</strong>: မြန်မာစာ Facebook Ads Caption, TikTok Script နှင့် Auto-reply များ ရေးသားရန် သုံးပါသည်<br />
+                  • <strong>Bria RMBG</strong>: ပစ္စည်းပုံ Background ဖြတ်ထုတ်ရန် သုံးပါသည်
+                </p>
+              </div>
+
+              {/* Providers List */}
+              <div className="space-y-3">
+                {loadingApiKeys && apiProviders.length === 0 ? (
+                  <div className="py-8 flex flex-col items-center justify-center gap-2 text-zinc-400">
+                    <Loader2 className="w-6 h-6 animate-spin text-teal-400" />
+                    <span className="text-xs">Loading provider configurations...</span>
+                  </div>
+                ) : (
+                  ['fal_flux', 'openrouter', 'gemini', 'rmbg'].map((providerId) => {
+                    const item = apiProviders.find(p => p.provider === providerId) || {
+                      provider: providerId,
+                      label:
+                        providerId === 'fal_flux' ? 'Fal.ai Flux.1 Commercial Ad Engine' :
+                        providerId === 'openrouter' ? 'OpenRouter LLM & Vision Router' :
+                        providerId === 'gemini' ? 'Google Gemini AI Studio API' :
+                        'Bria AI RMBG-1.4 Background Cutout',
+                      isConfigured: false,
+                      last4: '',
+                      status: 'active',
+                      updated_at: ''
+                    };
+
+                    const testResult = apiTestResults[providerId];
+                    const isTesting = testingApiKey === providerId;
+                    const isEditing = editingProvider === providerId;
+
+                    return (
+                      <div
+                        key={providerId}
+                        className={`p-4 rounded-xl border transition-all ${
+                          item.isConfigured
+                            ? 'bg-zinc-900/40 border-zinc-800 hover:border-zinc-700'
+                            : 'bg-zinc-900/20 border-zinc-800/60'
+                        }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="text-sm font-bold text-white">{item.label}</span>
+                              {item.isConfigured ? (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                                  Configured
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                                  Not Set
+                                </span>
+                              )}
+                            </div>
+                            <div className="text-xs text-zinc-400 font-mono flex items-center gap-2">
+                              <span>Key:</span>
+                              {item.isConfigured ? (
+                                <span className="text-zinc-300">•••• •••• •••• {item.last4}</span>
+                              ) : (
+                                <span className="text-zinc-500 italic">No key provided in .env</span>
+                              )}
+                            </div>
+                          </div>
+
+                          {/* Action Buttons */}
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleTestApiKey(providerId)}
+                              disabled={isTesting}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-zinc-800 hover:bg-zinc-700 text-teal-300 hover:text-white border border-zinc-700/80 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              title="Test API connectivity live"
+                            >
+                              {isTesting ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin text-teal-400" />
+                                  <span>Testing...</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Zap className="w-3.5 h-3.5 text-teal-400" />
+                                  <span>Test Key</span>
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (isEditing) {
+                                  setEditingProvider(null);
+                                  setNewApiKeyInput('');
+                                } else {
+                                  setEditingProvider(providerId);
+                                  setNewApiKeyInput('');
+                                  setShowKeyInput(false);
+                                }
+                              }}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-teal-500/15 hover:bg-teal-500/25 text-teal-300 border border-teal-500/30 transition-all flex items-center gap-1 cursor-pointer"
+                            >
+                              <RotateCw className="w-3 h-3 text-teal-400" />
+                              <span>{isEditing ? 'Cancel' : 'Update'}</span>
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Test Result Message Box */}
+                        {testResult && (
+                          <div
+                            className={`mt-3 p-2.5 rounded-lg text-xs border flex items-start gap-2 ${
+                              testResult.ok
+                                ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                                : 'bg-rose-500/10 border-rose-500/25 text-rose-300'
+                            }`}
+                          >
+                            {testResult.ok ? (
+                              <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                            ) : (
+                              <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                            )}
+                            <div className="font-mono text-[11px] break-all leading-relaxed">
+                              {testResult.message}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Update / Rotate Form */}
+                        {isEditing && (
+                          <div className="mt-3 pt-3 border-t border-zinc-800/80 space-y-2">
+                            <label className="text-[11px] font-medium text-zinc-300 block">
+                              New Secret Key for {item.label}:
+                            </label>
+                            <div className="flex items-center gap-2">
+                              <div className="relative flex-1">
+                                <input
+                                  type={showKeyInput ? 'text' : 'password'}
+                                  value={newApiKeyInput}
+                                  onChange={(e) => setNewApiKeyInput(e.target.value)}
+                                  placeholder={`Paste new ${providerId} key...`}
+                                  className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3 py-1.5 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-teal-500 pr-8"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setShowKeyInput(!showKeyInput)}
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-200"
+                                >
+                                  {showKeyInput ? (
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  ) : (
+                                    <Eye className="w-3.5 h-3.5" />
+                                  )}
+                                </button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => handleSaveApiKey(providerId)}
+                                disabled={savingKey || !newApiKeyInput.trim()}
+                                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-teal-500 hover:bg-teal-400 text-slate-950 transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                              >
+                                {savingKey ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Check className="w-3.5 h-3.5" />
+                                )}
+                                <span>Save & Test</span>
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-zinc-800/80 bg-zinc-950/60 flex items-center justify-between">
+              <button
+                type="button"
+                onClick={loadApiProviders}
+                disabled={loadingApiKeys}
+                className="px-3 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-zinc-800 border border-zinc-800 transition-colors flex items-center gap-1.5 cursor-pointer"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${loadingApiKeys ? 'animate-spin' : ''}`} />
+                <span>Refresh Status</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsApiKeysModalOpen(false);
+                  setEditingProvider(null);
+                  setKeyNotice(null);
+                }}
+                className="px-4 py-1.5 rounded-lg text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-white transition-colors cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

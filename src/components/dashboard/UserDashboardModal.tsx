@@ -493,36 +493,8 @@ export const UserDashboardModal: React.FC<UserDashboardModalProps> = ({
               }}
             />
             
-            {/* Top Window Actions (Sign In/Out, Fullscreen & Close) */}
+            {/* Top Window Actions (Fullscreen & Close) */}
             <div className="absolute top-3 right-3 flex items-center gap-1.5 z-20">
-              {SupabaseService.getSession()?.user?.id ? (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    await SupabaseService.signOut();
-                    onClose();
-                    window.dispatchEvent(new CustomEvent('supabase-cloud-refresh'));
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-black/60 hover:bg-rose-950/40 text-zinc-400 hover:text-rose-300 border border-zinc-800 hover:border-rose-800/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-mono"
-                  title="Sign Out"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Sign Out</span>
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { mode: 'signin' } }));
-                  }}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 transition cursor-pointer flex items-center gap-1.5 text-xs font-mono font-semibold"
-                  title="Sign In"
-                >
-                  <LogIn className="w-3.5 h-3.5" />
-                  <span>Sign In</span>
-                </button>
-              )}
               <button
                 type="button"
                 onClick={() => setIsFullscreen(!isFullscreen)}

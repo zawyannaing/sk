@@ -63,25 +63,17 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Right Action Controls: Sign In & Language Toggle */}
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {/* User Dashboard / Sign In Button */}
+          {/* User Dashboard Button */}
           {onOpenUserDashboard && (
             <button
               type="button"
-              onClick={() => {
-                if (!currentUser?.name || currentUser.name === 'Guest User' || currentUser.name === 'Kyaw Win') {
-                  window.dispatchEvent(new CustomEvent('open-supabase-auth'));
-                } else {
-                  onOpenUserDashboard();
-                }
-              }}
+              onClick={onOpenUserDashboard}
               className="flex items-center gap-1.5 rounded-xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/50 px-3 py-1.5 text-xs text-slate-200 hover:text-white transition-all shadow-sm cursor-pointer"
-              title="Sign In / User Profile"
+              title="User Profile / Dashboard"
             >
               <User className="h-3.5 w-3.5 text-cyan-400" />
               <span className="font-bold text-xs tracking-tight">
-                {currentUser?.name && currentUser.name !== 'Guest User' && currentUser.name !== 'Kyaw Win'
-                  ? currentUser.name
-                  : 'Sign In'}
+                {currentUser?.name || 'Studio Creator'}
               </span>
             </button>
           )}

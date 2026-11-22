@@ -82,12 +82,8 @@ import { motion, AnimatePresence } from 'motion/react';
 export type WizardStepId =
   | 'subject'
   | 'context'
-  | 'composition'
-  | 'style'
-  | 'colorPalette'
-  | 'lighting'
-  | 'mood'
-  | 'technical';
+  | 'atmosphere'
+  | 'camera';
 
 export type ProjectCategory = 'product' | 'character' | 'wedding' | 'custom';
 export type HistoricalTimeline = 'royal' | '1940s' | 'modern';
@@ -102,14 +98,10 @@ export interface WizardStepMeta {
 }
 
 const WIZARD_STEPS: WizardStepMeta[] = [
-  { id: 'subject', stepNumber: 1, titleEn: 'Subject', titleMm: 'ဇာတ်ကောင် / ကုန်ပစ္စည်း', tagline: 'Archetypes, 135 ethnic groups, bridal attire & product crafts', badge: 'CORE IDENTITY' },
-  { id: 'context', stepNumber: 2, titleEn: 'Context', titleMm: 'နောက်ခံ & အပြင်အဆင်', tagline: 'Historical backdrops, 12 festivals & staging props', badge: 'ENVIRONMENT' },
-  { id: 'composition', stepNumber: 3, titleEn: 'Composition', titleMm: 'မြင်ကွင်း & အနေအထား', tagline: 'Macro close-up, commercial framing, camera angles & poses', badge: 'OPTICS' },
-  { id: 'style', stepNumber: 4, titleEn: 'Style', titleMm: 'အနုပညာ ဟန်ပန်', tagline: 'Fresco mural, 1940s silver gelatin, vintage kodachrome & studio 8k', badge: 'AESTHETIC' },
-  { id: 'colorPalette', stepNumber: 5, titleEn: 'Color Palette', titleMm: 'အရောင်အသွေး', tagline: 'Mandalay Gold, Sepia 1940s, Terracotta & Vibrant harmonies', badge: 'PALETTE' },
-  { id: 'lighting', stepNumber: 6, titleEn: 'Lighting', titleMm: 'အလင်းအမှောင်', tagline: 'Oil lamps, 1940s studio flash, softbox & volumetric rays', badge: 'LIGHTING' },
-  { id: 'mood', stepNumber: 7, titleEn: 'Mood & Atmosphere', titleMm: 'ခံစားမှု & ပတ်ဝန်းကျင်', tagline: 'Regal, nostalgic monsoon, romance & luxury resonance', badge: 'ATMOSPHERE' },
-  { id: 'technical', stepNumber: 8, titleEn: 'Technical Details', titleMm: 'ကင်မရာ & အသေးစိတ်', tagline: 'Vintage bellows, 100mm macro, 85mm f/1.4 & Aspect Ratio', badge: 'CAMERA' }
+  { id: 'subject', stepNumber: 1, titleEn: 'Subject & Attire', titleMm: 'ဇာတ်ကောင် & ဝတ်စုံ', tagline: 'Archetypes, 135 ethnic groups, bridal attire & royal silk', badge: 'STEP 1: IDENTITY' },
+  { id: 'context', stepNumber: 2, titleEn: 'Location & Era', titleMm: 'နေရာ & ခေတ်သမိုင်း', tagline: 'Historical backdrops, 12 festivals & staging props', badge: 'STEP 2: ENVIRONMENT' },
+  { id: 'atmosphere', stepNumber: 3, titleEn: 'Lighting & Mood', titleMm: 'အလင်း & ခံစားမှု', tagline: 'Oil lamps, golden hour, monsoon mist & color harmonies', badge: 'STEP 3: ATMOSPHERE' },
+  { id: 'camera', stepNumber: 4, titleEn: 'Camera & Optics', titleMm: 'ကင်မရာ & အချိုးအစား', tagline: 'Framing, 100mm macro, 85mm f/1.4 lens & aspect ratio', badge: 'STEP 4: OPTICS' }
 ];
 
 export function generateBurmeseArchivalEnhancement(
@@ -636,18 +628,10 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
         return !!(selection.subject && selection.subject !== 'skip') || !!selection.customSubjectDetails || !!selection.garmentStyle;
       case 'context':
         return !!(selection.location && selection.location !== 'skip') || !!selection.customLocationDetails || !!(selection.event && selection.event !== 'skip');
-      case 'composition':
-        return !!(selection.cameraAngle && selection.cameraAngle !== 'skip') || !!(selection.poseExpression && selection.poseExpression !== 'skip');
-      case 'style':
-        return !!(selection.qualityProfile && selection.qualityProfile !== 'skip') || !!(selection.retouching && selection.retouching !== 'skip');
-      case 'colorPalette':
-        return !!(selection.colorGrade && selection.colorGrade !== 'skip');
-      case 'lighting':
-        return !!(selection.timeAndLighting && selection.timeAndLighting !== 'skip') || !!selection.customLightingDetails;
-      case 'mood':
-        return !!(selection.moodEmotion && selection.moodEmotion !== 'skip');
-      case 'technical':
-        return !!selection.aspectRatio || !!(selection.camera && selection.camera !== 'skip');
+      case 'atmosphere':
+        return !!(selection.timeAndLighting && selection.timeAndLighting !== 'skip') || !!(selection.moodEmotion && selection.moodEmotion !== 'skip') || !!(selection.colorGrade && selection.colorGrade !== 'skip');
+      case 'camera':
+        return !!(selection.camera && selection.camera !== 'skip') || !!(selection.cameraAngle && selection.cameraAngle !== 'skip') || !!selection.aspectRatio;
       default:
         return false;
     }
@@ -1077,7 +1061,7 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                 </span>
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="text-[10px] font-mono text-zinc-400 shrink-0">
-                    Step {currentStepIndex + 1}/8:
+                    Step {currentStepIndex + 1}/4:
                   </span>
                   <span className="text-xs font-bold text-white truncate">
                     {isMyanmar ? activeStepMeta.titleMm.split('/')[0].trim() : activeStepMeta.titleEn}
@@ -1122,7 +1106,7 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
             <div className="w-full bg-zinc-800/80 h-1 rounded-full overflow-hidden">
               <div
                 className="bg-gradient-to-r from-emerald-500 to-teal-400 h-full transition-all duration-300"
-                style={{ width: `${((currentStepIndex + 1) / 8) * 100}%` }}
+                style={{ width: `${((currentStepIndex + 1) / 4) * 100}%` }}
               />
             </div>
 
@@ -2411,13 +2395,187 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                 </div>
               )}
 
-              {/* STEP 3: COMPOSITION (Symmetrical 8-Card Grid) */}
-              {activeStepId === 'composition' && (
-                <div className="space-y-6">
-                  <div>
-                    <span className="text-xs font-bold text-zinc-300 block mb-3">
-                      {projectCategory === 'product' ? 'Commercial Product Framing & Camera Angles:' : 'Framing & Camera Perspectives:'}
-                    </span>
+              {/* STEP 3: ATMOSPHERE (Lighting & Mood & Color Palette) */}
+              {activeStepId === 'atmosphere' && (
+                <div className="space-y-8">
+                  {/* 1. LIGHTING RIGS & OPTICS */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        {projectCategory === 'product'
+                          ? '1. Commercial Studio Lighting (စတူဒီယို ကြော်ငြာ အလင်း):'
+                          : `1. Lighting Mood & Optics (အလင်းအမှောင် • ${historicalTimeline.toUpperCase()} Era):`}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.timeAndLighting !== 'skip' ? `Selected: ${selection.timeAndLighting}` : 'Tap to select'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { id: 'thadingyut_oil_lamp', title: 'Si-Mi Oil Lamp', icon: '🕯️', desc: 'Warm flickering amber candlelight & clay lamps' },
+                        { id: 'tyndall_incense_rays', title: 'Temple God-Rays', icon: '✨', desc: 'Volumetric incense sunbeams through doorways' },
+                        { id: 'golden_hour_sunset', title: 'Palace Golden Hour', icon: '🌅', desc: 'Rich golden late afternoon sunlight on spires' },
+                        { id: '1940s_flashbulb', title: '1940s Flashbulb', icon: '📸', desc: 'High-contrast direct vintage flash with shadows' },
+                        { id: 'colonial_window_light', title: 'Colonial Window', icon: '🪟', desc: 'Soft diffused sunlight through wooden louvers' },
+                        { id: 'pro_studio_softbox', title: 'Studio Dual Softbox', icon: '💡', desc: 'Pristine wrap-around key light with rim separation' },
+                        { id: 'specular_gem_light', title: 'Specular Gem Optics', icon: '💎', desc: 'Pinpoint optical highlights capturing sparkle' },
+                        { id: 'blue_hour_twilight', title: 'Blue Hour Twilight', icon: '🌌', desc: 'Deep indigo ambient with golden pagoda glow' }
+                      ].map(light => {
+                        const isSel = selection.timeAndLighting === light.id;
+                        return (
+                          <button
+                            key={light.id}
+                            type="button"
+                            onClick={() => onUpdateSelection({ timeAndLighting: light.id as any })}
+                            className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
+                              isSel
+                                ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
+                                : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
+                            }`}
+                          >
+                            {isSel && (
+                              <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
+                                ✓
+                              </div>
+                            )}
+                            <div className="text-2xl mb-1.5">{light.icon}</div>
+                            <div className="font-bold text-xs text-white">{light.title}</div>
+                            <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{light.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <LightingSelectionCarousel
+                      language={language}
+                      selection={selection}
+                      onUpdateSelection={onUpdateSelection}
+                    />
+                  </div>
+
+                  {/* 2. MOOD & EMOTIONAL RESONANCE */}
+                  <div className="space-y-4 pt-4 border-t border-zinc-800/80">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        {projectCategory === 'product'
+                          ? '2. Commercial Advertisement Mood (ကြော်ငြာ ခံစားချက်):'
+                          : `2. Mood & Emotional Resonance (ခံစားမှု & ပတ်ဝန်းကျင်):`}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.moodEmotion !== 'skip' ? `Selected: ${selection.moodEmotion}` : 'Tap to select'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { id: 'regal_majestic', title: 'Regal & Majestic', icon: '👑', desc: 'Feudal royal nobility and sovereign court dignity' },
+                        { id: 'serene_spiritual', title: 'Serene & Spiritual', icon: '🙏', desc: 'Tranquil Buddhist devotion & peaceful grace' },
+                        { id: 'nostalgic_melancholic', title: 'Nostalgic Monsoon', icon: '🌧️', desc: 'Atmospheric rain mist & vintage Yangon mood' },
+                        { id: 'festive_joyous', title: 'Festive & Joyous', icon: '🎉', desc: 'Thingyan water or Thadingyut lantern spirit' },
+                        { id: 'ancient_mysterious', title: 'Ancient & Timeless', icon: '🏛️', desc: 'Echoes of forgotten millennia & stone stupas' },
+                        { id: 'intimate_romantic', title: 'Intimate Romance', icon: '❤️', desc: 'Soft warmth, mutual love and gentle gazes' },
+                        { id: 'poetic_heritage', title: 'Poetic Literary Grace', icon: '📜', desc: 'Intellectual elegance and refined decorum' },
+                        { id: 'urgent_promotion_fomo', title: 'Urgent Promo Ad', icon: '⚡', desc: 'High-conversion commercial FOMO excitement' }
+                      ].map(m => {
+                        const isSel = selection.moodEmotion === m.id;
+                        return (
+                          <button
+                            key={m.id}
+                            type="button"
+                            onClick={() => onUpdateSelection({ moodEmotion: m.id as any })}
+                            className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
+                              isSel
+                                ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
+                                : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
+                            }`}
+                          >
+                            {isSel && (
+                              <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
+                                ✓
+                              </div>
+                            )}
+                            <div className="text-2xl mb-1.5">{m.icon}</div>
+                            <div className="font-bold text-xs text-white">{m.title}</div>
+                            <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{m.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <MoodSelectionCarousel
+                      language={language}
+                      selection={selection}
+                      onUpdateSelection={onUpdateSelection}
+                    />
+                  </div>
+
+                  {/* 3. COLOR PALETTE HARMONY */}
+                  <div className="space-y-4 pt-4 border-t border-zinc-800/80">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        {projectCategory === 'product'
+                          ? '3. Brand Commercial Color Harmony (တံဆိပ် အရောင်အသွေး):'
+                          : `3. Curated Color Swatches (အရောင်အသွေး စနစ်):`}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.colorGrade !== 'skip' ? `Selected: ${selection.colorGrade}` : 'Tap to select'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {[
+                        { id: 'mandalay_gold', name: 'Mandalay Gold', dots: ['#FFD700', '#C8102E', '#1A3D2F'], desc: 'Royal gold leaf, vermilion & emerald velvet' },
+                        { id: 'bagan_terracotta', name: 'Bagan Terracotta', dots: ['#C05A3E', '#D2B48C', '#4A2E18'], desc: 'Baked brick terracotta, desert ochre & teak' },
+                        { id: 'monochrome_sepia', name: 'Sepia & Silver', dots: ['#2C221E', '#8B7D6B', '#E8DFC8'], desc: 'Warm charcoal, sepia wash & archival white' },
+                        { id: 'lotus_jade', name: 'Lotus Jade & Teak', dots: ['#0B6623', '#79443B', '#D4AF37'], desc: 'Mogok jadeite green, antique teak & gold' },
+                        { id: 'faded_ochre_indigo', name: 'Ochre & Indigo', dots: ['#B8860B', '#2E4057', '#E5DCC5'], desc: 'Colonial postal tones & heritage dyed silk' },
+                        { id: 'commercial_vibrant', name: 'Vibrant Emerald', dots: ['#10B981', '#06B6D4', '#18181B'], desc: 'Bold emerald, radiant cyan & deep blacks' },
+                        { id: 'luxury_bridal_pastel', name: 'Bridal Champagne', dots: ['#FBCFE8', '#E0E7FF', '#FEF3C7'], desc: 'Champagne gold, blush pink & ivory silk' },
+                        { id: 'studio_monochrome', name: 'Clean Neutral', dots: ['#FFFFFF', '#71717A', '#18181B'], desc: 'Pure studio white, titanium gray & charcoal' }
+                      ].map(pal => {
+                        const isSel = selection.colorGrade === pal.id;
+                        return (
+                          <button
+                            key={pal.id}
+                            type="button"
+                            onClick={() => onUpdateSelection({ colorGrade: pal.id as any })}
+                            className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
+                              isSel
+                                ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
+                                : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
+                            }`}
+                          >
+                            {isSel && (
+                              <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
+                                ✓
+                              </div>
+                            )}
+                            <div className="flex items-center justify-center gap-1.5 mb-2">
+                              {pal.dots.map((d, i) => (
+                                <span key={i} className="w-4 h-4 rounded-full border border-black/30 shadow-xs" style={{ backgroundColor: d }} />
+                              ))}
+                            </div>
+                            <div className="font-bold text-xs text-white">{pal.name}</div>
+                            <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{pal.desc}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* STEP 4: CAMERA & OPTICS & FRAMING */}
+              {activeStepId === 'camera' && (
+                <div className="space-y-8">
+                  {/* 1. FRAMING & CAMERA PERSPECTIVES */}
+                  <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        {projectCategory === 'product' ? '1. Commercial Framing & Angles (ရိုက်ချက် အနေအထား):' : '1. Framing & Camera Perspectives (ရိုက်ချက် အနေအထား):'}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.cameraAngle !== 'skip' ? `Selected: ${selection.cameraAngle}` : 'Tap to select'}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {(projectCategory === 'product' ? [
                         { id: 'macro_extreme', title: 'Macro 1:1 Detail', icon: '🔍', desc: 'Gemstones, silk weave & lacquer glaze' },
@@ -2471,250 +2629,24 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                         );
                       })}
                     </div>
+
+                    <CameraAngleSelectionCarousel
+                      language={language}
+                      selection={selection}
+                      onUpdateSelection={onUpdateSelection}
+                    />
                   </div>
 
-                  <CameraAngleSelectionCarousel
-                    language={language}
-                    selection={selection}
-                    onUpdateSelection={onUpdateSelection}
-                  />
-                </div>
-              )}
-
-              {/* STEP 4: STYLE (Symmetrical 8-Card Grid) */}
-              {activeStepId === 'style' && (
-                <div className="space-y-4">
-                  <span className="text-xs font-bold text-zinc-300 block">
-                    {projectCategory === 'product'
-                      ? 'Graphic Design Poster Style & Commercial Aesthetic (ကြော်ငြာ ဟန်ပန်):'
-                      : `Aesthetic Medium & Art Style (Tuned for ${historicalTimeline.toUpperCase()} Era):`}
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {(projectCategory === 'product' ? [
-                      { id: 'octane_3d_render', title: '3D Octane Render', icon: '⚡', desc: 'Glossy commercial poster with ray tracing' },
-                      { id: 'commercial_8k_studio', title: 'Luxury Fashion Ad', icon: '💎', desc: 'Vogue-style pristine lighting & layout' },
-                      { id: 'bold_pop_art_banner', title: 'Bold Pop-Art Flyer', icon: '🎨', desc: 'High-contrast vibrant social promo poster' },
-                      { id: 'vintage_lithograph_ad', title: 'Vintage Lithograph', icon: '📜', desc: '1940s colonial Rangoon retro poster' },
-                      { id: 'cinematic_anamorphic', title: 'Cinematic Studio', icon: '🎬', desc: 'Anamorphic flare with dramatic falloff' },
-                      { id: 'watercolor_blueprint', title: 'Artisanal Sketch', icon: '🖌️', desc: 'Watercolor wash & blueprint calligraphy' },
-                      { id: 'minimal_scandinavian', title: 'Minimalist Fusion', icon: '🌿', desc: 'Clean negative space meets Burmese teak' },
-                      { id: 'holographic_neon', title: 'Cyberpunk Rim Glow', icon: '🔮', desc: 'Futuristic neon accents on heritage craft' }
-                    ] : historicalTimeline === '1940s' ? [
-                      { id: 'vintage_silver_gelatin', title: '1940s Silver Gelatin', icon: '🎞️', desc: 'Mid-century black & white analog print' },
-                      { id: 'colonial_postcard', title: 'Colonial Postcard', icon: '📮', desc: 'Hand-tinted early 20th century print' },
-                      { id: 'classic_35mm_grain', title: 'Classic 35mm Film', icon: '📼', desc: 'Warm cinema still with organic grain' },
-                      { id: 'early_kodachrome', title: 'Early Kodachrome', icon: '🌈', desc: 'Rich 1940s film archive with saturated tones' },
-                      { id: 'commercial_8k_studio', title: '8K Commercial Studio', icon: '💎', desc: 'Pristine sharpness and commercial clarity' },
-                      { id: 'vogue_editorial', title: 'Vogue Editorial', icon: '👗', desc: 'Contemporary high-fashion magazine aesthetic' },
-                      { id: 'regal_classical_oil', title: 'Classical Court Oil', icon: '🖌️', desc: 'Opulent Burmese court oil painting masterpiece' },
-                      { id: 'unreal_engine_5', title: 'Unreal Engine 5 CGI', icon: '⚡', desc: 'Next-gen photorealistic CGI rendering' }
-                    ] : historicalTimeline === 'modern' ? [
-                      { id: 'commercial_8k_studio', title: '8K Commercial Studio', icon: '💎', desc: 'Razor-sharp commercial photography' },
-                      { id: 'vogue_editorial', title: 'Vogue Editorial', icon: '👗', desc: 'Contemporary high-fashion magazine aesthetic' },
-                      { id: 'unreal_engine_5', title: 'Unreal Engine 5 CGI', icon: '⚡', desc: 'Photorealistic CGI with ray-traced lighting' },
-                      { id: 'crisp_digital_cinema', title: 'Crisp Digital ARRI', icon: '🎬', desc: 'Anamorphic 4K cinema look with rich range' },
-                      { id: 'classic_35mm_grain', title: '35mm Film Grain', icon: '📼', desc: 'Warm organic cinema film grain roll-off' },
-                      { id: 'vintage_silver_gelatin', title: 'Silver Gelatin B&W', icon: '🎞️', desc: 'Classic monochrome print tonal gradations' },
-                      { id: 'regal_classical_oil', title: 'Neo-Classical Oil', icon: '🖌️', desc: 'Modern master oil brushwork fusion' },
-                      { id: 'early_kodachrome', title: 'Warm Kodachrome', icon: '🌈', desc: 'Rich nostalgic saturated color tones' }
-                    ] : [
-                      { id: 'bagan_wall_fresco', title: 'Ancient Fresco', icon: '🏛️', desc: '11th-century temple mural plaster patina' },
-                      { id: 'parabaik_manuscript', title: 'Parabaik Watercolor', icon: '📜', desc: 'Traditional folded manuscript painting' },
-                      { id: 'regal_classical_oil', title: 'Classical Court Oil', icon: '🖌️', desc: 'Opulent Burmese court oil masterpiece' },
-                      { id: 'epic_historical_cinema', title: 'Epic Period Cinema', icon: '🎬', desc: 'Feudal dynasty period drama cinematography' },
-                      { id: 'commercial_8k_studio', title: '8K Archival Studio', icon: '💎', desc: 'Modern museum-grade ultra-detailed record' },
-                      { id: 'vintage_silver_gelatin', title: 'Silver Gelatin Print', icon: '🎞️', desc: 'Early expeditionary archival photographic plate' },
-                      { id: 'early_kodachrome', title: 'Rich Kodachrome', icon: '🌈', desc: 'Vibrant historical reds and gold leaf saturation' },
-                      { id: 'unreal_engine_5', title: 'Unreal Engine 5 CGI', icon: '⚡', desc: 'Hyper-detailed 3D digital heritage recreation' }
-                    ]).map(style => {
-                      const isSel = selection.qualityProfile === style.id;
-                      return (
-                        <button
-                          key={style.id}
-                          type="button"
-                          onClick={() => onUpdateSelection({ qualityProfile: style.id as any })}
-                          className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
-                            isSel
-                              ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
-                              : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
-                          }`}
-                        >
-                          {isSel && (
-                            <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
-                              ✓
-                            </div>
-                          )}
-                          <div className="text-2xl mb-1.5">{style.icon}</div>
-                          <div className="font-bold text-xs text-white">{style.title}</div>
-                          <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{style.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 5: COLOR PALETTE (Symmetrical 8-Card Grid) */}
-              {activeStepId === 'colorPalette' && (
-                <div className="space-y-4">
-                  <span className="text-xs font-bold text-zinc-300 block">
-                    {projectCategory === 'product'
-                      ? 'Brand Commercial Color Harmony (တံဆိပ် အရောင်အသွေး):'
-                      : `Curated Color Swatches (Tuned for ${historicalTimeline.toUpperCase()} Era):`}
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {[
-                      { id: 'mandalay_gold', name: 'Mandalay Gold', dots: ['#FFD700', '#C8102E', '#1A3D2F'], desc: 'Royal gold leaf, vermilion & emerald velvet' },
-                      { id: 'bagan_terracotta', name: 'Bagan Terracotta', dots: ['#C05A3E', '#D2B48C', '#4A2E18'], desc: 'Baked brick terracotta, desert ochre & teak' },
-                      { id: 'monochrome_sepia', name: 'Sepia & Silver', dots: ['#2C221E', '#8B7D6B', '#E8DFC8'], desc: 'Warm charcoal, sepia wash & archival white' },
-                      { id: 'lotus_jade', name: 'Lotus Jade & Teak', dots: ['#0B6623', '#79443B', '#D4AF37'], desc: 'Mogok jadeite green, antique teak & gold' },
-                      { id: 'faded_ochre_indigo', name: 'Ochre & Indigo', dots: ['#B8860B', '#2E4057', '#E5DCC5'], desc: 'Colonial postal tones & heritage dyed silk' },
-                      { id: 'commercial_vibrant', name: 'Vibrant Emerald', dots: ['#10B981', '#06B6D4', '#18181B'], desc: 'Bold emerald, radiant cyan & deep blacks' },
-                      { id: 'luxury_bridal_pastel', name: 'Bridal Champagne', dots: ['#FBCFE8', '#E0E7FF', '#FEF3C7'], desc: 'Champagne gold, blush pink & ivory silk' },
-                      { id: 'studio_monochrome', name: 'Clean Neutral', dots: ['#FFFFFF', '#71717A', '#18181B'], desc: 'Pure studio white, titanium gray & charcoal' }
-                    ].map(pal => {
-                      const isSel = selection.colorGrade === pal.id;
-                      return (
-                        <button
-                          key={pal.id}
-                          type="button"
-                          onClick={() => onUpdateSelection({ colorGrade: pal.id as any })}
-                          className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
-                            isSel
-                              ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
-                              : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
-                          }`}
-                        >
-                          {isSel && (
-                            <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
-                              ✓
-                            </div>
-                          )}
-                          <div className="flex items-center justify-center gap-1.5 mb-2">
-                            {pal.dots.map((d, i) => (
-                              <span key={i} className="w-4 h-4 rounded-full border border-black/30 shadow-xs" style={{ backgroundColor: d }} />
-                            ))}
-                          </div>
-                          <div className="font-bold text-xs text-white">{pal.name}</div>
-                          <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{pal.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              )}
-
-              {/* STEP 6: LIGHTING (Symmetrical 8-Card Grid) */}
-              {activeStepId === 'lighting' && (
-                <div className="space-y-4">
-                  <span className="text-xs font-bold text-zinc-300 block">
-                    {projectCategory === 'product'
-                      ? 'Commercial Studio Lighting Rigs (စတူဒီယို ကြော်ငြာ အလင်း):'
-                      : `Lighting Mood & Optics (Tuned for ${historicalTimeline.toUpperCase()} Era):`}
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {[
-                      { id: 'thadingyut_oil_lamp', title: 'Si-Mi Oil Lamp', icon: '🕯️', desc: 'Warm flickering amber candlelight & clay lamps' },
-                      { id: 'tyndall_incense_rays', title: 'Temple God-Rays', icon: '✨', desc: 'Volumetric incense sunbeams through doorways' },
-                      { id: 'golden_hour_sunset', title: 'Palace Golden Hour', icon: '🌅', desc: 'Rich golden late afternoon sunlight on spires' },
-                      { id: '1940s_flashbulb', title: '1940s Flashbulb', icon: '📸', desc: 'High-contrast direct vintage flash with shadows' },
-                      { id: 'colonial_window_light', title: 'Colonial Window', icon: '🪟', desc: 'Soft diffused sunlight through wooden louvers' },
-                      { id: 'pro_studio_softbox', title: 'Studio Dual Softbox', icon: '💡', desc: 'Pristine wrap-around key light with rim separation' },
-                      { id: 'specular_gem_light', title: 'Specular Gem Optics', icon: '💎', desc: 'Pinpoint optical highlights capturing sparkle' },
-                      { id: 'blue_hour_twilight', title: 'Blue Hour Twilight', icon: '🌌', desc: 'Deep indigo ambient with golden pagoda glow' }
-                    ].map(light => {
-                      const isSel = selection.timeAndLighting === light.id;
-                      return (
-                        <button
-                          key={light.id}
-                          type="button"
-                          onClick={() => onUpdateSelection({ timeAndLighting: light.id as any })}
-                          className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
-                            isSel
-                              ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
-                              : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
-                          }`}
-                        >
-                          {isSel && (
-                            <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
-                              ✓
-                            </div>
-                          )}
-                          <div className="text-2xl mb-1.5">{light.icon}</div>
-                          <div className="font-bold text-xs text-white">{light.title}</div>
-                          <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{light.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <LightingSelectionCarousel
-                    language={language}
-                    selection={selection}
-                    onUpdateSelection={onUpdateSelection}
-                  />
-                </div>
-              )}
-
-              {/* STEP 7: MOOD & ATMOSPHERE (Symmetrical 8-Card Grid) */}
-              {activeStepId === 'mood' && (
-                <div className="space-y-4">
-                  <span className="text-xs font-bold text-zinc-300 block">
-                    {projectCategory === 'product'
-                      ? 'Commercial Advertisement Mood & Urgency (ကြော်ငြာ ခံစားချက်):'
-                      : `Mood & Emotional Resonance (Category: ${projectCategory.toUpperCase()} • Timeline: ${historicalTimeline.toUpperCase()}):`}
-                  </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                    {[
-                      { id: 'regal_majestic', title: 'Regal & Majestic', icon: '👑', desc: 'Feudal royal nobility and sovereign court dignity' },
-                      { id: 'serene_spiritual', title: 'Serene & Spiritual', icon: '🙏', desc: 'Tranquil Buddhist devotion & peaceful grace' },
-                      { id: 'nostalgic_melancholic', title: 'Nostalgic Monsoon', icon: '🌧️', desc: 'Atmospheric rain mist & vintage Yangon mood' },
-                      { id: 'festive_joyous', title: 'Festive & Joyous', icon: '🎉', desc: 'Thingyan water or Thadingyut lantern spirit' },
-                      { id: 'ancient_mysterious', title: 'Ancient & Timeless', icon: '🏛️', desc: 'Echoes of forgotten millennia & stone stupas' },
-                      { id: 'intimate_romantic', title: 'Intimate Romance', icon: '❤️', desc: 'Soft warmth, mutual love and gentle gazes' },
-                      { id: 'poetic_heritage', title: 'Poetic Literary Grace', icon: '📜', desc: 'Intellectual elegance and refined decorum' },
-                      { id: 'urgent_promotion_fomo', title: 'Urgent Promo Ad', icon: '⚡', desc: 'High-conversion commercial FOMO excitement' }
-                    ].map(m => {
-                      const isSel = selection.moodEmotion === m.id;
-                      return (
-                        <button
-                          key={m.id}
-                          type="button"
-                          onClick={() => onUpdateSelection({ moodEmotion: m.id as any })}
-                          className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
-                            isSel
-                              ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
-                              : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
-                          }`}
-                        >
-                          {isSel && (
-                            <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
-                              ✓
-                            </div>
-                          )}
-                          <div className="text-2xl mb-1.5">{m.icon}</div>
-                          <div className="font-bold text-xs text-white">{m.title}</div>
-                          <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{m.desc}</div>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <MoodSelectionCarousel
-                    language={language}
-                    selection={selection}
-                    onUpdateSelection={onUpdateSelection}
-                  />
-                </div>
-              )}
-
-              {/* STEP 8: TECHNICAL DETAILS (Symmetrical 8-Card Grid) */}
-              {activeStepId === 'technical' && (
-                <div className="space-y-6">
-                  <div>
-                    <span className="text-xs font-bold text-zinc-300 block mb-2">
-                      Optics & Camera Hardware Specification:
-                    </span>
+                  {/* 2. OPTICS & CAMERA HARDWARE */}
+                  <div className="space-y-4 pt-4 border-t border-zinc-800/80">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        2. Optics & Camera Hardware (ကင်မရာနှင့် မှန်ဘီလူး):
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.camera !== 'skip' ? `Selected: ${selection.camera}` : 'Tap to select'}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                       {[
                         { id: 'hasselblad_h6d', title: 'Hasselblad 100MP', icon: '📷', desc: 'Medium format skin micro-pores & threads' },
@@ -2750,16 +2682,24 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                         );
                       })}
                     </div>
+
+                    <CameraSelectionCarousel
+                      language={language}
+                      selection={selection}
+                      onUpdateSelection={onUpdateSelection}
+                    />
                   </div>
 
-                  <CameraSelectionCarousel
-                    language={language}
-                    selection={selection}
-                    onUpdateSelection={onUpdateSelection}
-                  />
-
-                  <div>
-                    <span className="text-xs font-bold text-zinc-300 block mb-2">Aspect Ratio:</span>
+                  {/* 3. ASPECT RATIO SELECTOR */}
+                  <div className="space-y-4 pt-4 border-t border-zinc-800/80">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        3. Aspect Ratio & Canvas Format (ပုံ အချိုးအစား):
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.aspectRatio ? `Selected: ${selection.aspectRatio}` : 'Tap to select'}
+                      </span>
+                    </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                       {[
                         { ratio: '1:1', label: '1:1 Square', sub: 'Instagram / Product', icon: '⏹️' },
@@ -2789,6 +2729,82 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                             <div className="text-lg mb-1">{r.icon}</div>
                             <div className="font-black text-xs text-emerald-400">{r.label}</div>
                             <div className="text-[10px] text-zinc-400 mt-0.5">{r.sub}</div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 4. AESTHETIC MEDIUM & ART STYLE */}
+                  <div className="space-y-4 pt-4 border-t border-zinc-800/80">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-zinc-300">
+                        {projectCategory === 'product'
+                          ? '4. Graphic Design Poster Style & Commercial Aesthetic (ကြော်ငြာ ဟန်ပန်):'
+                          : `4. Aesthetic Medium & Art Style (အနုပညာ ဟန်ပန် • ${historicalTimeline.toUpperCase()}):`}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-400">
+                        {selection.qualityProfile !== 'skip' ? `Selected: ${selection.qualityProfile}` : 'Tap to select'}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      {(projectCategory === 'product' ? [
+                        { id: 'octane_3d_render', title: '3D Octane Render', icon: '⚡', desc: 'Glossy commercial poster with ray tracing' },
+                        { id: 'commercial_8k_studio', title: 'Luxury Fashion Ad', icon: '💎', desc: 'Vogue-style pristine lighting & layout' },
+                        { id: 'bold_pop_art_banner', title: 'Bold Pop-Art Flyer', icon: '🎨', desc: 'High-contrast vibrant social promo poster' },
+                        { id: 'vintage_lithograph_ad', title: 'Vintage Lithograph', icon: '📜', desc: '1940s colonial Rangoon retro poster' },
+                        { id: 'cinematic_anamorphic', title: 'Cinematic Studio', icon: '🎬', desc: 'Anamorphic flare with dramatic falloff' },
+                        { id: 'watercolor_blueprint', title: 'Artisanal Sketch', icon: '🖌️', desc: 'Watercolor wash & blueprint calligraphy' },
+                        { id: 'minimal_scandinavian', title: 'Minimalist Fusion', icon: '🌿', desc: 'Clean negative space meets Burmese teak' },
+                        { id: 'holographic_neon', title: 'Cyberpunk Rim Glow', icon: '🔮', desc: 'Futuristic neon accents on heritage craft' }
+                      ] : historicalTimeline === '1940s' ? [
+                        { id: 'vintage_silver_gelatin', title: '1940s Silver Gelatin', icon: '🎞️', desc: 'Mid-century black & white analog print' },
+                        { id: 'colonial_postcard', title: 'Colonial Postcard', icon: '📮', desc: 'Hand-tinted early 20th century print' },
+                        { id: 'classic_35mm_grain', title: 'Classic 35mm Film', icon: '📼', desc: 'Warm cinema still with organic grain' },
+                        { id: 'early_kodachrome', title: 'Early Kodachrome', icon: '🌈', desc: 'Rich 1940s film archive with saturated tones' },
+                        { id: 'commercial_8k_studio', title: '8K Commercial Studio', icon: '💎', desc: 'Pristine sharpness and commercial clarity' },
+                        { id: 'vogue_editorial', title: 'Vogue Editorial', icon: '👗', desc: 'Contemporary high-fashion magazine aesthetic' },
+                        { id: 'regal_classical_oil', title: 'Classical Court Oil', icon: '🖌️', desc: 'Opulent Burmese court oil painting masterpiece' },
+                        { id: 'unreal_engine_5', title: 'Unreal Engine 5 CGI', icon: '⚡', desc: 'Next-gen photorealistic CGI rendering' }
+                      ] : historicalTimeline === 'modern' ? [
+                        { id: 'commercial_8k_studio', title: '8K Commercial Studio', icon: '💎', desc: 'Razor-sharp commercial photography' },
+                        { id: 'vogue_editorial', title: 'Vogue Editorial', icon: '👗', desc: 'Contemporary high-fashion magazine aesthetic' },
+                        { id: 'unreal_engine_5', title: 'Unreal Engine 5 CGI', icon: '⚡', desc: 'Photorealistic CGI with ray-traced lighting' },
+                        { id: 'crisp_digital_cinema', title: 'Crisp Digital ARRI', icon: '🎬', desc: 'Anamorphic 4K cinema look with rich range' },
+                        { id: 'classic_35mm_grain', title: '35mm Film Grain', icon: '📼', desc: 'Warm organic cinema film grain roll-off' },
+                        { id: 'vintage_silver_gelatin', title: 'Silver Gelatin B&W', icon: '🎞️', desc: 'Classic monochrome print tonal gradations' },
+                        { id: 'regal_classical_oil', title: 'Neo-Classical Oil', icon: '🖌️', desc: 'Modern master oil brushwork fusion' },
+                        { id: 'early_kodachrome', title: 'Warm Kodachrome', icon: '🌈', desc: 'Rich nostalgic saturated color tones' }
+                      ] : [
+                        { id: 'bagan_wall_fresco', title: 'Ancient Fresco', icon: '🏛️', desc: '11th-century temple mural plaster patina' },
+                        { id: 'parabaik_manuscript', title: 'Parabaik Watercolor', icon: '📜', desc: 'Traditional folded manuscript painting' },
+                        { id: 'regal_classical_oil', title: 'Classical Court Oil', icon: '🖌️', desc: 'Opulent Burmese court oil masterpiece' },
+                        { id: 'epic_historical_cinema', title: 'Epic Period Cinema', icon: '🎬', desc: 'Feudal dynasty period drama cinematography' },
+                        { id: 'commercial_8k_studio', title: '8K Archival Studio', icon: '💎', desc: 'Modern museum-grade ultra-detailed record' },
+                        { id: 'vintage_silver_gelatin', title: 'Silver Gelatin Print', icon: '🎞️', desc: 'Early expeditionary archival photographic plate' },
+                        { id: 'early_kodachrome', title: 'Rich Kodachrome', icon: '🌈', desc: 'Vibrant historical reds and gold leaf saturation' },
+                        { id: 'unreal_engine_5', title: 'Unreal Engine 5 CGI', icon: '⚡', desc: 'Hyper-detailed 3D digital heritage recreation' }
+                      ]).map(style => {
+                        const isSel = selection.qualityProfile === style.id;
+                        return (
+                          <button
+                            key={style.id}
+                            type="button"
+                            onClick={() => onUpdateSelection({ qualityProfile: style.id as any })}
+                            className={`relative group p-4 rounded-2xl border text-center transition-all cursor-pointer ${
+                              isSel
+                                ? 'bg-[#121c19] border-emerald-500 shadow-lg shadow-emerald-950/40 ring-1 ring-emerald-500/50'
+                                : 'bg-[#10141d] border-zinc-800/80 hover:border-zinc-700 hover:bg-[#141924] text-zinc-300'
+                            }`}
+                          >
+                            {isSel && (
+                              <div className="absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-emerald-500 text-black flex items-center justify-center text-[10px] font-black shadow-md">
+                                ✓
+                              </div>
+                            )}
+                            <div className="text-2xl mb-1.5">{style.icon}</div>
+                            <div className="font-bold text-xs text-white">{style.title}</div>
+                            <div className="text-[10px] text-zinc-400 mt-1 line-clamp-2">{style.desc}</div>
                           </button>
                         );
                       })}

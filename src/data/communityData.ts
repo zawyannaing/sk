@@ -128,5 +128,41 @@ export const COMMUNITY_CREATIONS: CommunityCreation[] = [
     viewsCount: 3500,
     createdAt: '3 days ago',
     isVerifiedCreator: true
+  },
+  {
+    id: 'comm-bagan-golden-prince',
+    title: 'Bagan Royal Prince in Golden Taikpon & Silk Gaung Baung',
+    titleMm: 'ပုဂံနန်းတွင်း မင်းသား ရွှေချည်ထိုးတိုက်ပုံနှင့် ပိုးခေါင်းပေါင်း (100% Male Photorealism)',
+    author: 'Aung Kyaw (Show AI Director)',
+    authorAvatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?auto=format&fit=crop&w=120&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?auto=format&fit=crop&w=1080&q=80',
+    masterPrompt: 'CRITICAL 100% MALE IDENTITY & ZERO FEMINIZATION DIRECTIVE: Preserve 100% exact masculine facial identity, jawline bone structure, natural epidermal skin micro-pores, and masculine likeness of the male reference photo. Raw 35mm optical photograph of an authentic Burmese nobleman standing before ancient Bagan terracotta stupas at golden hour, wearing traditional ivory handwoven silk Taikpon jacket with mandarin collar and ruby buttons, ceremonial pleated silk Paso longyi, authentic starched silk Gaung Baung headwrap, natural dignified posture, shot on Hasselblad X2D 100C with 85mm f/1.4 lens, natural optical depth of field, Kodak Portra 400 color grading. STRICT NEGATIVE: female features, Sadon hair bun, women\'s htamein skirt, female jewelry, plastic CGI skin, 3D render, cartoon smoothing --ar 4:5 --style raw',
+    negativePrompt: 'female clothing, Sadon hair bun, woman attire, htamein, makeup, lipstick, 3D render, CGI, cartoon, smooth plastic skin',
+    model: 'Nano Banana 2 (OpenRouter Pro)',
+    aspectRatio: '4:5',
+    category: 'Royal Heritage',
+    tags: ['#MaleHeritage', '#Taikpon', '#GaungBaung', '#Paso', '#100PercentMaleLock'],
+    likesCount: 472,
+    viewsCount: 2610,
+    createdAt: '1 day ago',
+    isVerifiedCreator: true
+  },
+  {
+    id: 'comm-inle-gentleman-modern',
+    title: 'Inle Lake Modern Myanmar Gentleman in Silk Linen',
+    titleMm: 'အင်းလေးရေပြင်နှင့် ခေတ်မီ အမျိုးသား ရိုးရာပိုးလုံချည် ဆင်ယင်မှု',
+    author: 'Kyaw Zayar (Show AI)',
+    authorAvatar: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=120&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=1080&q=80',
+    masterPrompt: 'CRITICAL 100% MALE IDENTITY PRESERVATION: Authentic Burmese gentleman sitting relaxed on a traditional wooden boat gliding across calm Inle Lake, wearing a crisp modern raw linen shirt and dark green handwoven silk Longyi, natural wind-tousled short hair, authentic masculine facial features, warm morning rim light highlighting jawline, misty Shan hills background, Leica SL2 50mm f/1.4 lens, raw uncompressed documentary photography, natural skin pores. STRICT NEGATIVE: female clothing, women\'s accessories, plastic skin, CGI render --ar 16:9 --style raw',
+    negativePrompt: 'female clothing, woman body, makeup, CGI, 3D render, airbrushed, cartoon, distorted anatomy',
+    model: 'FLUX.1 Pro Realism',
+    aspectRatio: '16:9',
+    category: 'Modern Editorial',
+    tags: ['#MaleModern', '#InleLake', '#BurmeseGentleman', '#SilkLongyi', '#Photorealism'],
+    likesCount: 395,
+    viewsCount: 2180,
+    createdAt: '2 days ago',
+    isVerifiedCreator: true
   }
 ];

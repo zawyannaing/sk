@@ -336,10 +336,11 @@ export async function handleGenerateMarketingCopy(req: any, res: any) {
 
   const openRouterKey = (body.api_key || process.env.OPENROUTER_API_KEY || '').trim();
   const preferredModels = [
-    body.model || 'anthropic/claude-3.5-sonnet',
-    'google/gemini-pro-1.5',
-    'google/gemini-2.5-flash',
-    'openai/gpt-4o-mini'
+    body.model || 'openai/gpt-4o-mini',
+    'meta-llama/llama-3.3-70b-instruct',
+    'deepseek/deepseek-chat',
+    'anthropic/claude-3.5-sonnet',
+    'google/gemini-2.5-flash'
   ];
 
   const systemPrompt = `You are Myanmar's #1 E-Commerce Copywriter and Meta/TikTok Ads Strategist.
@@ -416,6 +417,46 @@ Selling Points: ${Array.isArray(body.selling_points) ? body.selling_points.join(
       } catch (err: any) {
         console.warn(`[CommercialAdPipeline] OpenRouter (${modelId}) notice:`, err?.message || err);
       }
+    }
+  }
+
+  // Fallback to Direct Google Gemini if OpenRouter is unreachable or not configured
+  const geminiKey = process.env.GEMINI_API_KEY;
+  if (geminiKey && geminiKey.trim()) {
+    try {
+      const geminiRes = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey.trim()}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: `${systemPrompt}\n\nTask User Specifications:\n${userPayload}` }] }],
+            generationConfig: { responseMimeType: 'application/json' }
+          }),
+          signal: AbortSignal.timeout(15000)
+        }
+      );
+      if (geminiRes.ok) {
+        const geminiData = await geminiRes.json();
+        const rawText = geminiData?.candidates?.[0]?.content?.parts?.[0]?.text?.trim() || '';
+        const cleanedJson = rawText.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+        const parsed = JSON.parse(cleanedJson);
+        if (parsed && parsed.promoPost && parsed.tiktokScript) {
+          const defaults = buildDeterministicMyanmarCopy(body);
+          return res.json({
+            success: true,
+            promoPost: parsed.promoPost,
+            storyPost: parsed.storyPost || defaults.storyPost,
+            tiktokScript: parsed.tiktokScript,
+            autoReply: parsed.autoReply || defaults.autoReply,
+            boostingStrategy: parsed.boostingStrategy || defaults.boostingStrategy,
+            provider: 'Google Gemini 2.5 Flash',
+            execution_time_ms: Date.now() - startTime
+          } as GenerateCopyResponse);
+        }
+      }
+    } catch (geminiErr: any) {
+      console.warn('[CommercialAdPipeline] Gemini copy generation notice:', geminiErr?.message || geminiErr);
     }
   }
 

@@ -391,12 +391,6 @@ export const VideoPromptStudio: React.FC<VideoPromptStudioProps> = ({
       return;
     }
 
-    const session = SupabaseService.getSession();
-    if (!session) {
-      window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: 'video-prompt' } }));
-      return;
-    }
-
     setIsGenerating(true);
     setShowResult(true);
     setDisplayedText('');

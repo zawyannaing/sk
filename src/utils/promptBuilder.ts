@@ -505,6 +505,11 @@ export function mapSceneToStudioContext(
   const cleanScenePrompt = scene.prompt.replace(/\s+/g, ' ').trim();
   const cleanLighting = scene.lightingNotes.replace(/\s+/g, ' ').trim();
 
+  // Strip pre-existing human models from scene prompt so background plates don't clash with character reference
+  const cleanScenePlate = cleanScenePrompt
+    .replace(/\b(a\s+beautiful\s+Burmese\s+woman|beautiful\s+Burmese\s+girl|young\s+woman|noblewoman|princess|model|person|man|woman)\s+(standing|posing|walking|sitting|gliding|smiling)[^,.]*[,.]?/gi, '')
+    .trim() || cleanScenePrompt;
+
   if (existingPrompt && existingPrompt.trim()) {
     const rawExisting = existingPrompt.trim();
     const isFamily = /\b(family|parents|father|mother|children|kids|baby|toddler|grandparents|family\s*portrait|group\s*photo|group\s*portrait|multiple\s*people|three\s*people|four\s*people|five\s*people|six\s*people|မိသားစု|သားသမီး|မိဘ|မိဘသားသမီး|မိသားစုလိုက်)\b/i.test(rawExisting) || scene.category === 'baby_family';
@@ -531,9 +536,9 @@ export function mapSceneToStudioContext(
       const actionMatch = rawExisting.match(/\[Action\]:\s*([^.]+)\./i);
       const subjPart = subjMatch ? subjMatch[1].trim() : defaultSubj;
       const actionPart = actionMatch ? actionMatch[1].trim() : defaultAction;
-      prompt = `[Subject]: ${subjPart}. [Action]: ${actionPart}. [Environment]: Set against ${locationDetails}. Architectural backdrop plate: ${cleanScenePrompt}. [Cinematography]: ${cineDirective}. [Lighting/Style]: ${cleanLighting}, natural cinematic chiaroscuro. [Technical]: 8k uhd photorealistic, professional photography, cinematic color grading, strictly avoiding Thai prang spires and Cambodian Angkor stone towers --ar 16:9`.replace(/\s+/g, ' ').trim();
+      prompt = `[Subject]: ${subjPart}. [Action]: ${actionPart}. [Environment]: Set against ${locationDetails}. Architectural backdrop plate: ${cleanScenePlate}. [Cinematography]: ${cineDirective}. [Lighting/Style]: ${cleanLighting}, natural cinematic chiaroscuro. [Technical]: 8k uhd photorealistic, professional photography, cinematic color grading, strictly avoiding Thai prang spires and Cambodian Angkor stone towers --ar 16:9`.replace(/\s+/g, ' ').trim();
     } else {
-      prompt = `${rawExisting}, set against ${locationDetails}. Architectural backdrop: ${cleanScenePrompt}. Cinematography: ${cineDirective}. Lighting: ${cleanLighting}. 8k uhd photorealistic, cinematic color grading, strictly avoiding Thai prangs and Angkor stone towers --ar 16:9`.replace(/\s+/g, ' ').trim();
+      prompt = `${rawExisting}, set against ${locationDetails}. Architectural backdrop: ${cleanScenePlate}. Cinematography: ${cineDirective}. Lighting: ${cleanLighting}. 8k uhd photorealistic, cinematic color grading, strictly avoiding Thai prangs and Angkor stone towers --ar 16:9`.replace(/\s+/g, ' ').trim();
     }
   } else {
     const isFamily = scene.category === 'baby_family';
@@ -549,7 +554,7 @@ export function mapSceneToStudioContext(
       ? 'Hasselblad X2D 100C, 50mm f/4 lens, wide medium shot framing both individuals side-by-side in sharp focus, balanced depth of field'
       : 'Hasselblad X2D 100C, 85mm f/1.2 lens, medium-full shot composition, shallow depth of field';
 
-    prompt = `${subjDirective} [Environment]: Set against ${locationDetails}. Architectural backdrop plate: ${cleanScenePrompt}. [Cinematography]: ${cineDirective}. [Lighting/Style]: ${cleanLighting}, authentic natural lighting. [Technical]: 8k uhd photorealistic, professional photography, cinematic color grading, strictly avoiding Thai prang spires and Cambodian Angkor stone towers --ar 16:9`.replace(/\s+/g, ' ').trim();
+    prompt = `${subjDirective} [Environment]: Set against ${locationDetails}. Architectural backdrop plate: ${cleanScenePlate}. [Cinematography]: ${cineDirective}. [Lighting/Style]: ${cleanLighting}, authentic natural lighting. [Technical]: 8k uhd photorealistic, professional photography, cinematic color grading, strictly avoiding Thai prang spires and Cambodian Angkor stone towers --ar 16:9`.replace(/\s+/g, ' ').trim();
   }
 
   // 6. Assemble Background Reference Plate with strict role: 'background'
@@ -583,6 +588,92 @@ export function mapSceneToStudioContext(
     mood,
     lightingNotes: cleanLighting,
     scene
+  };
+}
+
+export type GenderAdaptationMode = 'auto' | 'male' | 'female' | 'couple' | 'family';
+
+export function adaptPromptForGenderAndRealism(
+  rawPrompt: string,
+  targetMode: GenderAdaptationMode = 'auto',
+  forceUltraRealism: boolean = true
+): {
+  prompt: string;
+  detectedMode: GenderAdaptationMode;
+  appliedChanges: string[];
+} {
+  let prompt = rawPrompt.trim();
+  const appliedChanges: string[] = [];
+
+  // Determine active mode if 'auto'
+  let activeMode = targetMode;
+  if (activeMode === 'auto') {
+    const isFamily = /\b(family|parents|father\s+and\s+mother|mother\s+and\s+father|children|kids|baby|toddler|မိသားစု)\b/i.test(prompt);
+    const isCouple = /\b(couple|bride\s+and\s+groom|groom\s+and\s+bride|husband\s+and\s+wife|man\s+and\s+woman|စုံတွဲ|မောင်နှံ)\b/i.test(prompt);
+    const hasMale = /\b(man|male|boy|gentleman|guy|groom|prince|king|nobleman|monk|taikpon|paso|gaungbaung|ယောကျား|အမျိုးသား|မောင်|ကို)\b/i.test(prompt);
+    const hasFemale = /\b(woman|female|lady|girl|bride|princess|queen|noblewoman|nun|htamein|yinzi|yinbon|sadon|မိန်းမ|အမျိုးသမီး|မ|မယ်)\b/i.test(prompt);
+
+    if (isFamily) activeMode = 'family';
+    else if (isCouple || (hasMale && hasFemale)) activeMode = 'couple';
+    else if (hasMale && !hasFemale) activeMode = 'male';
+    else if (hasFemale && !hasMale) activeMode = 'female';
+    else activeMode = 'auto';
+  }
+
+  // 1. Male Transformation: purge all female clothing, hair updo, and jewelry
+  if (activeMode === 'male') {
+    prompt = prompt
+      .replace(/\b(graceful\s+Burmese\s+noblewoman|Burmese\s+noblewoman|noblewoman|queen|princess|female\s+model|beautiful\s+woman|young\s+woman|Burmese\s+lady|lady|girl|woman)\b/gi, 'handsome Burmese gentleman in noble court regalia')
+      .replace(/\b(bride)\b/gi, 'groom')
+      .replace(/\b(high\s+coiled\s+Sadon\s+hair\s+updo|royal\s+Sadon\s+hair\s+bun|Sadon\s+hair\s+updo|Sadon\s+coiffure|Sadon\s+hair|Sadon|hair\s+bun\s+with\s+jasmine|star\s+jasmine\s+garland\s+encircled|cascading\s+jasmine\s+garland|blooming\s+star\s+jasmine\s+garland)\b/gi, 'traditional Burmese ceremonial silk Gaung Baung headwrap (starched crest turban) and clean gentleman taper haircut')
+      .replace(/\b(Luntaya\s+Acheik\s+silk\s+wrap\s+skirt|Acheik\s+silk\s+wrap\s+skirt|Acheik\s+silk\s+htamein|silk\s+htamein|htamein|wrap\s+skirt|flowing\s+silk\s+skirt|embroidered\s+court\s+gown|court\s+gown|silk\s+gown|gown|yinzi\s+blouse|yinbon\s+blouse|sheer\s+silk\s+pawa\s+shawl)\b/gi, 'authentic tailored silk Taikpon jacket with mandarin collar and matching traditional handwoven silk Paso / Longyi with formal front pleats')
+      .replace(/\b(delicate\s+earrings|pearl\s+earrings|ruby\s+ear\s+plugs|na-kat|glossy\s+pink\s+lips|crimson\s+lipstick|feminine\s+makeup)\b/gi, 'clean masculine grooming, natural skin tones');
+
+    if (!prompt.includes('[MALE IDENTITY DIRECTIVE')) {
+      prompt = `[MALE IDENTITY DIRECTIVE - ZERO FEMALE CROSSOVER]: Strictly generate the subject as an authentic Burmese MAN / GENTLEMAN matching the reference photo. Absolutely NO female hair buns, NO Sadon coiffure, NO female jewelry, NO htamein wrap skirts. ${prompt}`;
+    }
+    appliedChanges.push('Converted all female terms to authentic Burmese gentleman Taikpon & Paso attire with Gaung Baung headwrap.');
+  }
+
+  // 2. Female Transformation: ensure authentic female elegance
+  if (activeMode === 'female') {
+    prompt = prompt
+      .replace(/\b(Burmese\s+nobleman|nobleman|king|prince|male\s+model|handsome\s+man|young\s+man|Burmese\s+gentleman|gentleman|guy|boy|man)\b/gi, 'graceful Burmese noblewoman in authentic royal court attire')
+      .replace(/\b(groom)\b/gi, 'bride')
+      .replace(/\b(Gaung\s*Baung|silk\s*turban|taper\s*haircut)\b/gi, 'traditional royal Sadon hair updo decorated with fragrant white jasmine blossoms')
+      .replace(/\b(Taikpon\s*jacket|male\s*Paso|Paso\s*longyi|Paso)\b/gi, 'handwoven Luntaya Acheik silk htamein wrap skirt and tailored silk Yinzi blouse');
+
+    if (!prompt.includes('[FEMALE IDENTITY DIRECTIVE')) {
+      prompt = `[FEMALE IDENTITY DIRECTIVE - ZERO MASCULINE CROSSOVER]: Strictly generate the subject as an authentic Burmese NOBLEWOMAN / LADY matching the reference photo. Absolutely NO male facial hair, NO masculine jaw distortion, NO male Taikpon or Paso. ${prompt}`;
+    }
+    appliedChanges.push('Ensured complete feminine styling: Luntaya Acheik silk htamein and royal Sadon hair with jasmine.');
+  }
+
+  // 3. Couple Transformation: strict dual-character balance
+  if (activeMode === 'couple') {
+    if (!prompt.includes('[COUPLE COMPOSITION DIRECTIVE')) {
+      prompt = `[COUPLE COMPOSITION DIRECTIVE - STRICT GENDER SEPARATION]: Generate two distinct subjects side-by-side: Groom (authentic Myanmar man in tailored gold/cream Taikpon jacket, woven silk Paso, and Gaung Baung headwrap) and Bride (authentic Myanmar woman in royal Luntaya Acheik silk htamein, elegant Yinzi blouse, and delicate Sadon hair updo). Absolutely DO NOT blend their clothing or features across each other. ${prompt}`;
+    }
+    appliedChanges.push('Balanced as distinct Bride and Groom couple with zero cross-contamination.');
+  }
+
+  // 4. Force Ultra-Photorealism & Anti-CGI Directives
+  if (forceUltraRealism) {
+    prompt = prompt
+      .replace(/\b(hyper-detailed|unreal\s*engine|octane\s*render|3d\s*render|cgi|digital\s*art|concept\s*art|volumetric\s*raytracing|airbrushed)\b/gi, 'photographic realism');
+
+    const realismDirectives = 'Raw 35mm optical photograph, Hasselblad X2D 100C, natural epidermal skin micro-pores, authentic skin texture with subtle fine imperfections, natural eye catchlights, authentic Kodak Portra 400 color science, balanced photographic depth of field, strictly avoiding 3D CGI render, digital smoothing, plastic doll skin, airbrushed texture, or cartoon distortion';
+
+    if (!prompt.includes('Raw 35mm optical photograph') && !prompt.includes('Hasselblad X2D')) {
+      prompt = `${prompt}, ${realismDirectives}`;
+    }
+    appliedChanges.push('Injected 35mm raw optical photo realism and purged artificial CGI/3D keywords.');
+  }
+
+  return {
+    prompt: prompt.replace(/\s+/g, ' ').trim(),
+    detectedMode: activeMode,
+    appliedChanges
   };
 }
 

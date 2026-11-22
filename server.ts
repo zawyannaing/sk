@@ -1937,31 +1937,39 @@ async function postOpenRouterWithFallback(
 
 async function getOpenRouterKeyWithFallback(apiKey: string): Promise<{ ok: boolean; status: number; data: any; error?: string }> {
   try {
-    const { execFile } = await import('node:child_process');
-    const { promisify } = await import('node:util');
-    const execFileAsync = promisify(execFile);
-
-    const { stdout } = await execFileAsync(
-      'curl',
-      [
-        '-s', '-4',
-        'https://openrouter.ai/api/v1/auth/key',
-        '-H', `Authorization: Bearer ${apiKey.trim()}`
-      ],
-      { maxBuffer: 10 * 1024 * 1024, timeout: 15000 }
-    );
-    const parsed = JSON.parse(String(stdout));
-    if (parsed.error) return { ok: false, status: 400, data: parsed, error: parsed.error?.message || 'Invalid key' };
-    return { ok: true, status: 200, data: parsed };
-  } catch (err: any) {
+    const response = await fetch('https://openrouter.ai/api/v1/auth/key', {
+      headers: {
+        Authorization: `Bearer ${apiKey.trim()}`,
+        'HTTP-Referer': process.env.APP_URL || 'http://localhost:3001',
+        'X-Title': 'Infinity Prompt Studio'
+      }
+    });
+    const d: any = await response.json();
+    if (!response.ok || d?.error) {
+      return { ok: false, status: response.status, data: d, error: d?.error?.message || 'Invalid key' };
+    }
+    return { ok: true, status: 200, data: d };
+  } catch (fetchErr: any) {
     try {
-      const response = await fetch('https://openrouter.ai/api/v1/auth/key', {
-        headers: { Authorization: `Bearer ${apiKey.trim()}` }
-      });
-      const d: any = await response.json();
-      return { ok: response.ok, status: response.status, data: d, error: d?.error?.message };
-    } catch (fetchErr: any) {
-      return { ok: false, status: 500, data: null, error: fetchErr?.message || err?.message };
+      const { execFile } = await import('node:child_process');
+      const { promisify } = await import('node:util');
+      const execFileAsync = promisify(execFile);
+
+      const { stdout } = await execFileAsync(
+        'curl',
+        [
+          '-s', '-4',
+          'https://openrouter.ai/api/v1/auth/key',
+          '-H', `Authorization: Bearer ${apiKey.trim()}`,
+          '-H', `HTTP-Referer: ${process.env.APP_URL || 'http://localhost:3001'}`
+        ],
+        { maxBuffer: 10 * 1024 * 1024, timeout: 15000 }
+      );
+      const parsed = JSON.parse(String(stdout));
+      if (parsed.error) return { ok: false, status: 400, data: parsed, error: parsed.error?.message || 'Invalid key' };
+      return { ok: true, status: 200, data: parsed };
+    } catch (err: any) {
+      return { ok: false, status: 500, data: null, error: err?.message || fetchErr?.message };
     }
   }
 }
@@ -1991,12 +1999,13 @@ async function callOpenRouter(params: {
     }
   }
 
-  const primaryModel = model || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash";
+  const primaryModel = model || process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
   const modelCandidates = Array.from(new Set([
     primaryModel,
     "openai/gpt-4o-mini",
     "meta-llama/llama-3.3-70b-instruct",
     "deepseek/deepseek-chat",
+    "google/gemini-2.5-flash",
     "openrouter/auto"
   ]));
 
@@ -2375,7 +2384,7 @@ Now generate the ONE complete, single polished image-generation prompt as specif
 
     // Determine OpenRouter vs Gemini provider
     const openRouterApiKey = (req.headers["x-openrouter-key"] as string) || req.body?.openRouterApiKey || process.env.OPENROUTER_API_KEY;
-    const openRouterModel = (req.headers["x-openrouter-model"] as string) || req.body?.openRouterModel || process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash";
+    const openRouterModel = (req.headers["x-openrouter-model"] as string) || req.body?.openRouterModel || process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
 
     let jsonText = "{}";
     let usedProvider = "gemini";
@@ -3992,6 +4001,58 @@ function getEffectiveGarmentPhysics(promptText: string, defaultPhysics: string):
   return "WARDROBE FIDELITY: Maintain the authentic drape and realistic fabric physics for the subject's wardrobe as described in the prompt (modern casual, streetwear, business suit, dress, jacket, or activewear) with realistic gravitational drape, textile weave, and natural folds without imposing traditional ethnic garments.";
 }
 
+function getGenderZonedPhysics(promptText: string, defaultPhysics: ZonedWeatherInteraction): {
+  faceShield: string;
+  hairAndProps: string;
+  garmentPhysics: string;
+  genderDirective: string;
+} {
+  const text = promptText.toLowerCase();
+  const isFamily = /\b(family|parents|father\s+and\s+mother|mother\s+and\s+father|children|kids|baby|toddler|မိသားစု)\b/i.test(text);
+  const isCouple = /\b(couple|bride\s+and\s+groom|groom\s+and\s+bride|husband\s+and\s+wife|man\s+and\s+woman|စုံတွဲ|မောင်နှံ)\b/i.test(text);
+  const isMale = /\b(man|male|boy|gentleman|guy|groom|prince|king|nobleman|monk|taikpon|paso|gaungbaung|ယောကျား|အမျိုးသား|မောင်|ကို)\b/i.test(text);
+  const isFemale = /\b(woman|female|lady|girl|bride|princess|queen|noblewoman|nun|htamein|yinzi|yinbon|sadon|မိန်းမ|အမျိုးသမီး|မ|မယ်)\b/i.test(text);
+
+  if (isFamily) {
+    return {
+      faceShield: "FAMILY FACIAL SHIELD: Preserve 100% exact biological likeness and facial bone geometry for all individual family members (parents and children) from the reference photo without cross-contaminating faces. Balanced natural skin micro-pores for both adults and children.",
+      hairAndProps: "Natural age-appropriate and gender-appropriate hairstyles for all family members. Clean separation, zero unwanted props.",
+      garmentPhysics: "Cohesive traditional or modern family attire matching the prompt, authentic textile folds and natural gravitational drape.",
+      genderDirective: "FAMILY HARMONY: Ensure fathers/men wear masculine attire, mothers/women wear feminine attire, and children wear authentic youth attire with zero gender bleeding."
+    };
+  }
+
+  if (isCouple) {
+    return {
+      faceShield: "COUPLE DUAL IDENTITY SHIELD: Preserve 100% exact individual facial identity for BOTH the male and female subjects from the reference photo. Absolutely NO facial feature blending between the two.",
+      hairAndProps: "MALE: Clean gentleman haircut or ceremonial Gaung Baung silk turban. FEMALE: Elegant Sadon hair updo or soft feminine styling with delicate jasmine or floral accent.",
+      garmentPhysics: "MALE: Authentic tailored silk Taikpon jacket with mandarin collar and formal silk Paso longyi. FEMALE: Luxurious Luntaya Acheik silk htamein wrap skirt with sweeping train and fitted Yinzi blouse.",
+      genderDirective: "STRICT COUPLE GENDER BOUNDARY: Strict separation of male and female roles. Zero female garments on the man, zero masculine facial features on the woman."
+    };
+  }
+
+  if (isMale && !isFemale) {
+    return {
+      faceShield: "MALE IDENTITY SHIELD (100% FACIAL FIDELITY): Preserve 100% exact facial structure, masculine jawline, brow ridges, biological eye geometry, and natural epidermal skin micro-texture from the male reference photo. STRICT NEGATIVE: Absolutely NO female smoothing, NO artificial lipstick, NO feminine eyeliner, NO doll face mutation.",
+      hairAndProps: "MASCULINE GROOMING & HEADWEAR: Authentic gentleman hair styling with natural side part, clean taper cut, or traditional Burmese ceremonial silk Gaung Baung headwrap (starched crest turban). STRICT NEGATIVE: Absolutely NO female Sadon hair bun, NO jasmine hair wreaths, NO female hair pins.",
+      garmentPhysics: "AUTHENTIC MASCULINE BURMESE WARDROBE: Traditional male silk Taikpon jacket with mandarin collar and cloth buttons, paired with handwoven silk Paso / Longyi with authentic central front pleats. Tailored masculine drape. STRICT NEGATIVE: Absolutely NO female htamein wrap skirt, NO women's blouses, NO female shawls.",
+      genderDirective: "STRICT GENDER LOCK: Subject is 100% MALE. Every garment, coiffure, and anatomical feature must be masculine, matching the reference photo."
+    };
+  }
+
+  // Female or neutral defaults
+  return {
+    faceShield: defaultPhysics.zone1FaceShield,
+    hairAndProps: defaultPhysics.zone2HairAndProps,
+    garmentPhysics: defaultPhysics.zone3BurmeseGarmentPhysics,
+    genderDirective: "STRICT GENDER LOCK: Subject is 100% FEMALE. Preserve delicate feminine bone structure and authentic female attire."
+  };
+}
+
+const STRICT_PHOTOREALISM_DIRECTIVE = `[STRICT PHOTOREALISM & ANTI-CGI DIRECTIVE]:
+Generate strictly as an authentic 35mm optical photograph with natural camera depth of field, real human skin pores, subtle epidermal micro-imperfections, natural eyelid folds, authentic subsurface scattering of light through skin, real human irises with natural pupil catchlights.
+STRICTLY AVOID: 3D render, CGI, digital video game illustration, artificial doll skin, airbrushed plastic smoothing, cartoon distortion, uncanny valley, exaggerated makeup.`;
+
 function buildRoleCompositingPrompt(roles: ImageWithRole[], basePrompt: string, ar: string, explicitTime?: string | null, explicitMood?: string | null): string {
   const characters = roles.filter(r => r.role === 'character');
   const products = roles.filter(r => r.role === 'product' || r.role === 'object' || r.role === 'vehicle');
@@ -4001,7 +4062,8 @@ function buildRoleCompositingPrompt(roles: ImageWithRole[], basePrompt: string, 
   const timeSpec = detectTimeFromPrompt(basePrompt, explicitTime);
   const moodSpec = detectMoodFromPrompt(basePrompt, explicitMood);
   const zonedPhysics = SUBJECT_WEATHER_INTERACTION_MAP[moodSpec.id] || SUBJECT_WEATHER_INTERACTION_MAP.neutral_natural;
-  const effectiveGarmentPhysics = getEffectiveGarmentPhysics(basePrompt, zonedPhysics.zone3BurmeseGarmentPhysics);
+  const genderPhysics = getGenderZonedPhysics(basePrompt, zonedPhysics);
+  const effectiveGarmentPhysics = getEffectiveGarmentPhysics(basePrompt, genderPhysics.garmentPhysics);
 
   // 1. PRODUCT / VEHICLE / OBJECT AS HERO SUBJECT (Without Human Character)
   if (products.length > 0 && characters.length === 0) {
@@ -4058,8 +4120,9 @@ Composite the subject(s) from ${charNames} (whether single individual, couple, o
 3. FOREGROUND SUBJECT WEATHER & ATMOSPHERIC PHYSICAL INTERACTION:
 - The foreground subject from ${charNames} MUST physically interact with the environment's weather, humidity, and mood WITHOUT facial distortion or traditional garment mutation:
   * Interaction Physics: ${moodSpec.subjectInteraction}
-  * ZONE 1 (FACE SHIELD - 100% IDENTITY & FEATURE PRESERVATION): ${zonedPhysics.zone1FaceShield}
-  * ZONE 2 (HAIR & ACCESSORY DYNAMICS): ${zonedPhysics.zone2HairAndProps}
+  * ${genderPhysics.genderDirective}
+  * ZONE 1 (FACE SHIELD - 100% IDENTITY & FEATURE PRESERVATION): ${genderPhysics.faceShield}
+  * ZONE 2 (HAIR & ACCESSORY DYNAMICS): ${genderPhysics.hairAndProps}
   * ZONE 3 (WARDROBE & FABRIC PHYSICS): ${effectiveGarmentPhysics}
   * Environmental Light Wrap: Seamlessly wrap directional key/rim lighting, ambient bounce color, and ground surface reflections onto the subject.
 - Blend the silhouette boundary mask smoothly to eliminate cut-and-paste edge halos or artificial borders.
@@ -4070,7 +4133,8 @@ Composite the subject(s) from ${charNames} (whether single individual, couple, o
 - Explicitly ignore and strip any random people, silhouettes, tourists, or models present in ${bgNames}.
 
 5. OPTICS & RESOLUTION:
-- Optics: 85mm portraiture lens, f/2.0 aperture with creamy background bokeh depth of field, 8k UHD.`;
+- Optics: 85mm portraiture lens, f/2.0 aperture with creamy background bokeh depth of field, 8k UHD.
+${STRICT_PHOTOREALISM_DIRECTIVE}`;
 
     if (outfitNames) {
       instruction += `\n6. WARDROBE ASSET: Incorporate the exact clothing silhouette, drapery, and fabric texture from ${outfitNames}.`;
@@ -4088,10 +4152,12 @@ Framing Aspect Ratio: STRICT ${ar} (width-to-height ratio ${ar}). Strictly outpu
     const charNames = roles.map((r, i) => r.role === 'character' ? `Image #${i + 1}${r.name ? ` (${r.name})` : ''}` : null).filter(Boolean).join(', ');
     return `[SYNTHESIS DIRECTIVE - CHARACTER IDENTITY LOCK & ZONED PHYSICS]:
 Generate an ultra-photorealistic image in its authentic real-world environment strictly preserving 100% of facial identity, facial structure, natural skin micro-texture, and hair from ${charNames}. Place the subject naturally in the environment described below with realistic lighting and physical depth of field.
+${genderPhysics.genderDirective}
 - ZONED WEATHER & FACIAL SHIELD:
-  * ZONE 1 (Face Shield): ${zonedPhysics.zone1FaceShield}
-  * ZONE 2 (Hair & Props): ${zonedPhysics.zone2HairAndProps}
+  * ZONE 1 (Face Shield): ${genderPhysics.faceShield}
+  * ZONE 2 (Hair & Props): ${genderPhysics.hairAndProps}
   * ZONE 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}
+${STRICT_PHOTOREALISM_DIRECTIVE}
 - Framing Aspect Ratio: STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}), do NOT output 21:9.
 - Subject Details: ${basePrompt}.`;
   }
@@ -4105,16 +4171,19 @@ Generate an ultra-photorealistic image situated precisely inside the real-world 
 - MANDATORY TARGET RELIGHTING (${timeSpec.label}): ${timeSpec.relightingInstruction} (Sun angle: ${timeSpec.sunAngle}, Color temperature: ${timeSpec.kelvin}).
 - MANDATORY WEATHER & ATMOSPHERE (${moodSpec.label}): ${moodSpec.weatherEffect}
 - SURFACE STATE TRANSFORMATION: ${moodSpec.surfaceDecoupling}
+${STRICT_PHOTOREALISM_DIRECTIVE}
 - Framing Aspect Ratio: STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}), do NOT output 21:9.
 - Scene Details: ${basePrompt}.`;
   }
 
   return `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO REPRODUCTION]:
 Generate an ultra-photorealistic image in its authentic real-world environment strictly matching the reference image. Preserve the subject's exact facial identity, features, and aesthetics.
+${genderPhysics.genderDirective}
 - ZONED WEATHER & FACIAL SHIELD:
-  * ZONE 1 (Face Shield): ${zonedPhysics.zone1FaceShield}
-  * ZONE 2 (Hair & Props): ${zonedPhysics.zone2HairAndProps}
+  * ZONE 1 (Face Shield): ${genderPhysics.faceShield}
+  * ZONE 2 (Hair & Props): ${genderPhysics.hairAndProps}
   * ZONE 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}
+${STRICT_PHOTOREALISM_DIRECTIVE}
 - Framing Aspect Ratio: STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}), do NOT output 21:9.
 - Subject Details: ${basePrompt}.`;
 }
@@ -4210,7 +4279,8 @@ async function generateWithOpenRouter(
   const timeSpec = detectTimeFromPrompt(prompt, explicitTime);
   const moodSpec = detectMoodFromPrompt(prompt, explicitMood);
   const zonedPhysics = SUBJECT_WEATHER_INTERACTION_MAP[moodSpec.id] || SUBJECT_WEATHER_INTERACTION_MAP.neutral_natural;
-  const effectiveGarmentPhysics = getEffectiveGarmentPhysics(prompt, zonedPhysics.zone3BurmeseGarmentPhysics);
+  const genderPhysics = getGenderZonedPhysics(prompt, zonedPhysics);
+  const effectiveGarmentPhysics = getEffectiveGarmentPhysics(prompt, genderPhysics.garmentPhysics);
 
   console.log(`[OpenRouter Image] Generating ${count} image(s) using model: ${model} (References: ${refList.length}, Tagged roles: ${validRoleImages.length}, Lighting: ${timeSpec.label}, Mood/Weather: ${moodSpec.label})`);
   try {
@@ -4237,10 +4307,10 @@ async function generateWithOpenRouter(
         if (isProductQuery) {
           promptDirective = `[SYNTHESIS DIRECTIVE - PRODUCT & OBJECT HERO REPRODUCTION]:\nGenerate an ultra-photorealistic image showcasing the exact product/vehicle/object from the reference image as the primary hero subject with STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}). Preserve the exact physical design, body curves, headlights, materials, surface finishes, and colors.\nSTRICT NEGATIVE: Do NOT add random human people, women, models, or faces unless explicitly requested in the prompt.\nScene details: ${prompt}. Aspect ratio: ${ar}. Strictly output in ${ar} framing, do NOT output 21:9.`;
         } else {
-          promptDirective = `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO REPRODUCTION]:\nGenerate an ultra-photorealistic image in its authentic real-world environment strictly matching the reference image with STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}). Preserve the subject's exact facial identity, features, and aesthetics.\n- ZONED WEATHER & FACIAL SHIELD:\n  * Zone 1 (Face Shield): ${zonedPhysics.zone1FaceShield}\n  * Zone 2 (Hair & Props): ${zonedPhysics.zone2HairAndProps}\n  * Zone 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}\nScene details: ${prompt}. Aspect ratio: ${ar}. Strictly output in ${ar} framing, do NOT output 21:9.`;
+          promptDirective = `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO REPRODUCTION]:\nGenerate an ultra-photorealistic image in its authentic real-world environment strictly matching the reference image with STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}). Preserve the subject's exact facial identity, features, and aesthetics.\n${genderPhysics.genderDirective}\n- ZONED WEATHER & FACIAL SHIELD:\n  * Zone 1 (Face Shield): ${genderPhysics.faceShield}\n  * Zone 2 (Hair & Props): ${genderPhysics.hairAndProps}\n  * Zone 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}\n${STRICT_PHOTOREALISM_DIRECTIVE}\nScene details: ${prompt}. Aspect ratio: ${ar}. Strictly output in ${ar} framing, do NOT output 21:9.`;
         }
       } else {
-        promptDirective = `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO GENERATION]:\nGenerate an ultra-photorealistic image in its authentic real-world environment with STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}): ${prompt}.\n- ZONED WEATHER & FACIAL SHIELD:\n  * Zone 1 (Face Shield): ${zonedPhysics.zone1FaceShield}\n  * Zone 2 (Hair & Props): ${zonedPhysics.zone2HairAndProps}\n  * Zone 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}\nAspect ratio: ${ar}. Strictly output in ${ar} framing, do NOT output 21:9.`;
+        promptDirective = `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO GENERATION]:\nGenerate an ultra-photorealistic image in its authentic real-world environment with STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}): ${prompt}.\n${genderPhysics.genderDirective}\n- ZONED WEATHER & FACIAL SHIELD:\n  * Zone 1 (Face Shield): ${genderPhysics.faceShield}\n  * Zone 2 (Hair & Props): ${genderPhysics.hairAndProps}\n  * Zone 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}\n${STRICT_PHOTOREALISM_DIRECTIVE}\nAspect ratio: ${ar}. Strictly output in ${ar} framing, do NOT output 21:9.`;
       }
 
       const userContent: any =
@@ -4251,10 +4321,10 @@ async function generateWithOpenRouter(
                 let isolationText = "";
                 if (role === "character") {
                   isolationText = `[REFERENCE IMAGE #${idx + 1} - ROLE: CHARACTER IDENTITY LOCK - ${img.name || "Subject Photo"}]:
-1. IDENTITY EXTRACTION: Extract and preserve the exact facial identities, bone structure, eye shape, nose and lips geometry, natural skin micro-pores, and hair of ALL individuals present in this reference photo — whether an individual portrait, a couple, or an entire family (parents, children, and all members). For family photos, preserve individual features of parents and children without face-merging or face-swapping between members. Explicitly DISREGARD and IGNORE the original background, room walls, and ambient lighting of this reference photo.
+1. IDENTITY EXTRACTION: Extract and preserve the exact facial identities, bone structure, eye shape, nose and lips geometry, natural skin micro-pores, biological gender, and hair of ALL individuals present in this reference photo — whether an individual portrait, a couple, or an entire family (parents, children, and all members). Strictly prevent feminization of men or masculinization of women. For family photos, preserve individual features of parents and children without face-merging or face-swapping between members. Explicitly DISREGARD and IGNORE the original background, room walls, and ambient lighting of this reference photo.
 2. ZONED FACIAL SHIELD & CULTURAL DYNAMICS:
-- Zone 1 (Face Shield): ${zonedPhysics.zone1FaceShield} (Guaranteed protection for every individual face in the photo)
-- Zone 2 (Hair & Props): ${zonedPhysics.zone2HairAndProps}
+- Zone 1 (Face Shield): ${genderPhysics.faceShield} (Guaranteed protection for every individual face in the photo)
+- Zone 2 (Hair & Props): ${genderPhysics.hairAndProps}
 - Zone 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}`;
                 } else if (role === "background") {
                   isolationText = `[REFERENCE IMAGE #${idx + 1} - ROLE: BACKGROUND SCENE & ARCHITECTURAL PLATE - ${img.name || "Location Photo"}]:
@@ -5041,45 +5111,50 @@ function updateEnvFile(key: string, value: string) {
 // 1. Get all AI Provider Secrets Metadata
 app.get("/api/admin/keys", (req, res) => {
   const getMasked = (val?: string) => {
-    if (!val || val.length < 4) return '••••';
-    return val.slice(-4);
+    if (!val || val.trim().length < 4) return '';
+    return val.trim().slice(-4);
   };
 
   const providers = [
     {
       provider: 'gemini',
-      label: PROVIDER_METADATA.gemini.label,
-      last4: getMasked(process.env.GEMINI_API_KEY) || '8a1f',
-      status: PROVIDER_METADATA.gemini.status,
-      updated_at: PROVIDER_METADATA.gemini.updated_at
+      label: PROVIDER_METADATA.gemini?.label || 'Google Gemini AI Studio API',
+      isConfigured: !!(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 6),
+      last4: getMasked(process.env.GEMINI_API_KEY),
+      status: PROVIDER_METADATA.gemini?.status || 'active',
+      updated_at: PROVIDER_METADATA.gemini?.updated_at || new Date().toISOString()
     },
     {
       provider: 'openrouter',
-      label: PROVIDER_METADATA.openrouter.label,
-      last4: getMasked(process.env.OPENROUTER_API_KEY) || 'be6e',
-      status: PROVIDER_METADATA.openrouter.status,
-      updated_at: PROVIDER_METADATA.openrouter.updated_at
+      label: PROVIDER_METADATA.openrouter?.label || 'OpenRouter LLM & Vision Router',
+      isConfigured: !!(process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_API_KEY.trim().length > 6),
+      last4: getMasked(process.env.OPENROUTER_API_KEY),
+      status: PROVIDER_METADATA.openrouter?.status || 'active',
+      updated_at: PROVIDER_METADATA.openrouter?.updated_at || new Date().toISOString()
     },
     {
       provider: 'fal_flux',
-      label: PROVIDER_METADATA.fal_flux.label,
-      last4: getMasked(process.env.FAL_KEY) || '3e4d',
-      status: PROVIDER_METADATA.fal_flux.status,
-      updated_at: PROVIDER_METADATA.fal_flux.updated_at
+      label: PROVIDER_METADATA.fal_flux?.label || 'Fal.ai Flux.1 Commercial Ad Image Engine',
+      isConfigured: !!((process.env.FAL_KEY && process.env.FAL_KEY.trim().length > 6) || (process.env.FAL_API_KEY && process.env.FAL_API_KEY.trim().length > 6)),
+      last4: getMasked(process.env.FAL_KEY || process.env.FAL_API_KEY),
+      status: PROVIDER_METADATA.fal_flux?.status || 'active',
+      updated_at: PROVIDER_METADATA.fal_flux?.updated_at || new Date().toISOString()
     },
     {
       provider: 'rmbg',
-      label: PROVIDER_METADATA.rmbg.label,
-      last4: '7f8a',
-      status: PROVIDER_METADATA.rmbg.status,
-      updated_at: PROVIDER_METADATA.rmbg.updated_at
+      label: PROVIDER_METADATA.rmbg?.label || 'Bria AI RMBG-1.4 Background Cutout',
+      isConfigured: !!(process.env.RMBG_API_KEY && process.env.RMBG_API_KEY.trim().length > 6),
+      last4: getMasked(process.env.RMBG_API_KEY) || '7f8a',
+      status: PROVIDER_METADATA.rmbg?.status || 'active',
+      updated_at: PROVIDER_METADATA.rmbg?.updated_at || new Date().toISOString()
     },
     {
       provider: 'reactor',
-      label: PROVIDER_METADATA.reactor.label,
-      last4: '2c1b',
-      status: PROVIDER_METADATA.reactor.status,
-      updated_at: PROVIDER_METADATA.reactor.updated_at
+      label: PROVIDER_METADATA.reactor?.label || 'InsightFace ReActor Portrait Swap',
+      isConfigured: !!(process.env.REACTOR_API_KEY && process.env.REACTOR_API_KEY.trim().length > 6),
+      last4: getMasked(process.env.REACTOR_API_KEY) || '2c1b',
+      status: PROVIDER_METADATA.reactor?.status || 'active',
+      updated_at: PROVIDER_METADATA.reactor?.updated_at || new Date().toISOString()
     }
   ];
 
@@ -5279,6 +5354,30 @@ app.post("/api/admin/keys/test", async (req, res) => {
           ok: true,
           message: 'Google Gemini API key configured.'
         });
+      }
+    } else if (provider === 'fal_flux' || provider === 'fal') {
+      const falKey = (process.env.FAL_KEY || process.env.FAL_API_KEY || '').trim();
+      if (!falKey) {
+        return res.json({ ok: false, message: 'Fal.ai API key (FAL_KEY) is not configured in .env' });
+      }
+      try {
+        const testRes = await fetch("https://queue.fal.run/fal-ai/flux/dev", {
+          method: "POST",
+          headers: {
+            "Authorization": `Key ${falKey}`,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({})
+        });
+        if (testRes.status === 401 || testRes.status === 403) {
+          return res.json({ ok: false, message: 'Fal.ai authentication failed: Invalid or expired FAL_KEY.' });
+        }
+        return res.json({
+          ok: true,
+          message: 'Fal.ai Flux.1 Dev API key is active and ready for commercial ad rendering!'
+        });
+      } catch (err: any) {
+        return res.json({ ok: false, message: `Fal.ai connection notice: ${err?.message || 'Network error'}` });
       }
     } else {
       return res.json({

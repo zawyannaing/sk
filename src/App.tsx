@@ -32,7 +32,6 @@ import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { MaintenanceSettings } from './components/admin/types';
 import { Scenes550Explorer } from './components/scenes/Scenes550Explorer';
 import { TopupCreditModal } from './components/pricing/TopupCreditModal';
-import { PresetPacksStudio } from './components/PresetPacksStudio';
 import { OnlineShopProductStudio } from './components/OnlineShopProductStudio';
 
 const DEFAULT_SELECTION: MatrixSelection = {
@@ -110,13 +109,11 @@ const CLEAN_RESET_SELECTION: MatrixSelection = {
 };
 
 export default function App() {
-  const [isLandingPage, setIsLandingPage] = useState<boolean>(() => {
-    return !SupabaseService.getSession()?.user?.id;
-  });
+  const [isLandingPage, setIsLandingPage] = useState<boolean>(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
   const [authTargetSection, setAuthTargetSection] = useState<string | undefined>(undefined);
-  const [activeMainSection, setActiveMainSection] = useState<'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'admin' | 'preset-packs' | 'product-studio'>('portal');
+  const [activeMainSection, setActiveMainSection] = useState<'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'admin' | 'product-studio'>('portal');
   const [detailBurmeseRoom, setDetailBurmeseRoom] = useState<DetailBurmeseRoom>('prompt-builder');
   const [activeView, setActiveView] = useState<NavView>('portal');
   const [engine, setEngine] = useState<string>('midjourney-v6');
@@ -224,23 +221,16 @@ export default function App() {
 
   // Listen for open-supabase-auth across app & landing page
   useEffect(() => {
-    const handleOpenAuth = (e: Event) => {
-      const custom = e as CustomEvent<{ mode?: 'login' | 'signup' | 'signin' | 'magic' | 'forgot' | 'recovery'; targetSection?: string }>;
-      const requestedMode: AuthMode =
-        custom.detail?.mode === 'signup' ? 'signup'
-        : custom.detail?.mode === 'magic' ? 'magic'
-        : custom.detail?.mode === 'forgot' ? 'forgot'
-        : custom.detail?.mode === 'recovery' ? 'recovery'
-        : 'signin';
-      setAuthModalMode(requestedMode);
-      setAuthTargetSection(custom.detail?.targetSection);
-      setIsAuthModalOpen(true);
+    const handleOpenAuth = () => {
+      // Login feature removed: auto-unlock and transition to app
+      setIsLandingPage(false);
+      setIsAuthModalOpen(false);
     };
     window.addEventListener('open-supabase-auth', handleOpenAuth);
     return () => window.removeEventListener('open-supabase-auth', handleOpenAuth);
   }, []);
 
-  const handleAuthSuccess = (session: any, targetSec?: string) => {
+  const handleAuthSuccess = (_session: any, targetSec?: string) => {
     setIsLandingPage(false);
     setIsAuthModalOpen(false);
     setCurrentUser(StorageService.getCurrentUser());
@@ -260,8 +250,8 @@ export default function App() {
         setActiveMainSection('community');
         setActiveView('community');
       } else if (targetSec === 'preset-packs') {
-        setActiveMainSection('preset-packs');
-        setActiveView('preset-packs');
+        setActiveMainSection('portal');
+        setActiveView('portal');
       } else if (targetSec === 'product-studio') {
         setActiveMainSection('product-studio');
         setActiveView('product-studio');
@@ -273,20 +263,11 @@ export default function App() {
   };
 
   const handleLaunchFromLanding = () => {
-    const session = SupabaseService.getSession();
-    if (session?.user?.id) {
-      setIsLandingPage(false);
-    } else {
-      window.dispatchEvent(
-        new CustomEvent('open-supabase-auth', { detail: { mode: 'signup', targetSection: 'portal' } })
-      );
-    }
+    setIsLandingPage(false);
   };
 
   const handleSignInFromLanding = () => {
-    window.dispatchEvent(
-      new CustomEvent('open-supabase-auth', { detail: { mode: 'login', targetSection: 'portal' } })
-    );
+    setIsLandingPage(false);
   };
 
   const handleSendToPhotoPromptStudio = (
@@ -298,11 +279,6 @@ export default function App() {
       chosenOptions?: { label: string; value: string; emoji?: string }[];
     }
   ) => {
-    const session = SupabaseService.getSession();
-    if (!session) {
-      window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: 'photo-prompt' } }));
-      return;
-    }
     setPhotoStudioInitialPrompt(promptText);
     if (options?.ratio) setPhotoStudioInitialRatio(options.ratio);
     if (options?.referencePhoto !== undefined) setPhotoStudioInitialRefPhoto(options.referencePhoto);
@@ -333,21 +309,14 @@ export default function App() {
       return;
     }
     if (sec === 'preset-packs') {
-      setActiveMainSection('preset-packs');
-      setActiveView('preset-packs');
+      setActiveMainSection('portal');
+      setActiveView('portal');
       return;
     }
     if (sec === 'product-studio') {
       setActiveMainSection('product-studio');
       setActiveView('product-studio');
       return;
-    }
-    if (sec !== 'portal') {
-      const session = SupabaseService.getSession();
-      if (!session) {
-        window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: sec } }));
-        return;
-      }
     }
     setActiveMainSection(sec);
     if (sec === 'video-prompt') setActiveView('video-prompt-studio');
@@ -362,19 +331,6 @@ export default function App() {
   };
 
   const handleNavViewChange = (view: NavView) => {
-    if (view !== 'portal' && view !== 'presentation-slides') {
-      const session = SupabaseService.getSession();
-      if (!session) {
-        let sec: 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'preset-packs' | 'product-studio' = 'photo-prompt';
-        if (view === 'video-prompt-studio') sec = 'video-prompt';
-        else if (view === 'photo-prompt-studio') sec = 'photo-prompt';
-        else if (view === 'preset-packs') sec = 'preset-packs';
-        else if (view === 'product-studio') sec = 'product-studio';
-        else sec = 'detail-burmese';
-        window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: sec } }));
-        return;
-      }
-    }
     setActiveView(view);
     if (view === 'portal') {
       setActiveMainSection('portal');
@@ -383,7 +339,8 @@ export default function App() {
     } else if (view === 'photo-prompt-studio') {
       setActiveMainSection('photo-prompt');
     } else if (view === 'preset-packs') {
-      setActiveMainSection('preset-packs');
+      setActiveMainSection('portal');
+      setActiveView('portal');
     } else if (view === 'product-studio') {
       setActiveMainSection('product-studio');
     } else if (view === 'scenes-550') {
@@ -451,12 +408,6 @@ export default function App() {
 
   // Generate Prompt Action via backend / API & save to Supabase Cloud
   const handleGeneratePrompt = async (promptText: string) => {
-    const session = SupabaseService.getSession();
-    if (!session) {
-      window.dispatchEvent(new CustomEvent('open-supabase-auth', { detail: { targetSection: 'detail-burmese' } }));
-      return;
-    }
-
     setIsGenerating(true);
     try {
       if (SupabaseService.isConfigured()) {
@@ -577,7 +528,7 @@ export default function App() {
                 onSignIn={handleSignInFromLanding}
                 language={language}
                 onLanguageChange={setLanguage}
-                isLoggedIn={!!SupabaseService.getSession()?.user?.id}
+                isLoggedIn={true}
                 onOpenScenes={() => {
                   setIsLandingPage(false);
                   setActiveMainSection('community');
@@ -725,25 +676,7 @@ export default function App() {
               />
             )}
 
-            {/* SECTION 5: 1-Click Viral Preset Packs */}
-            {activeView !== 'presentation-slides' && activeMainSection === 'preset-packs' && (
-              <PresetPacksStudio
-                onBackToPortal={() => {
-                  setActiveMainSection('portal');
-                  setActiveView('portal');
-                }}
-                onNavigateToSection={handleSelectMainSection}
-                onOpenProfile={() => setIsUserDashboardOpen(true)}
-                onNavigateToPhotoStudio={(prompt, photo) => {
-                  setPhotoStudioInitialPrompt(prompt);
-                  if (photo) setPhotoStudioInitialRefPhoto(photo);
-                  setActiveMainSection('photo-prompt');
-                  setActiveView('photo-prompt-studio');
-                }}
-              />
-            )}
-
-            {/* SECTION 6: Online Shop Product Studio */}
+            {/* SECTION 5: Online Shop Product Studio */}
             {activeView !== 'presentation-slides' && activeMainSection === 'product-studio' && (
               <OnlineShopProductStudio
                 onBackToPortal={() => {
