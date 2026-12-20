@@ -184,25 +184,75 @@ export async function executeFalImageEnhancement(
     }
   }
 
-  // Graceful Fallback Pipeline (Pollinations Flux Image-to-Image / OpenRouter)
-  try {
-    const prompt = inputPayload.prompt || 'photorealistic beauty enhancement portrait, 8k';
-    const encodedPrompt = encodeURIComponent(prompt.substring(0, 300));
-    const seed = Math.floor(Math.random() * 999999);
-    const fallbackUrl = `https://image.pollinations.ai/prompt/${encodedPrompt}?width=1024&height=1024&seed=${seed}&model=flux&nologo=true`;
+  // Secondary Pipeline: OpenRouter Multimodal Image-Edit (preserves the user's real face/image)
+  const openRouterKey = (process.env.OPENROUTER_API_KEY || '').trim();
+  const sourceImageUrl = inputPayload.image_url;
+  const editPrompt = inputPayload.prompt || 'photorealistic beauty enhancement portrait, 8k';
 
-    return {
-      success: true,
-      image_url: fallbackUrl,
-      provider: 'SHOW AI Fast Enhance (Fallback Engine)'
-    };
-  } catch (err: any) {
-    return {
-      success: false,
-      provider: 'None',
-      error: err?.message || 'Enhancement execution failed'
-    };
+  if (openRouterKey && sourceImageUrl) {
+    const orModels = ['google/gemini-2.5-flash-image', 'bytedance-seed/seedream-5.0-pro'];
+    for (const orModel of orModels) {
+      try {
+        const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${openRouterKey}`,
+            'Content-Type': 'application/json',
+            'HTTP-Referer': process.env.APP_URL || 'http://localhost:3001',
+            'X-Title': 'SHOW AI Photo Studio'
+          },
+          body: JSON.stringify({
+            model: orModel,
+            modalities: ['image', 'text'],
+            messages: [
+              {
+                role: 'user',
+                content: [
+                  {
+                    type: 'text',
+                    text: `Strictly preserve 100% of the exact person's face, bone structure, eyes, nose, lips, and background from the attached photo. Apply ONLY this beauty/hair edit: ${editPrompt}`
+                  },
+                  {
+                    type: 'image_url',
+                    image_url: { url: sourceImageUrl }
+                  }
+                ]
+              }
+            ]
+          })
+        });
+
+        const data: any = await orRes.json().catch(() => null);
+        if (orRes.status === 402 || /more credits|insufficient|credit/i.test(data?.error?.message || '')) {
+          return {
+            success: false,
+            provider: 'OpenRouter (Insufficient Credits)',
+            error: 'Beauty & hair editing requires FAL_KEY in .env or OpenRouter credits ($1+ balance). Top up OpenRouter or add FAL_KEY to edit your photo without changing identity.'
+          };
+        }
+
+        const outImg =
+          data?.choices?.[0]?.message?.images?.[0]?.image_url?.url ||
+          data?.choices?.[0]?.message?.images?.[0]?.url ||
+          null;
+        if (orRes.ok && outImg) {
+          return {
+            success: true,
+            image_url: outImg,
+            provider: `OpenRouter Image-Edit (${orModel})`
+          };
+        }
+      } catch (orErr: any) {
+        console.warn(`[OpenRouter Beauty Edit] ${orModel} notice:`, orErr?.message || orErr);
+      }
+    }
   }
+
+  return {
+    success: false,
+    provider: 'Unavailable',
+    error: 'This photo editing tool requires FAL_KEY in .env or OpenRouter image credits ($1+ balance). No random fallback image was generated.'
+  };
 }
 
 /**

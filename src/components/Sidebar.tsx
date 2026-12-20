@@ -2,7 +2,6 @@ import React from 'react';
 
 export type NavView =
   | 'portal'
-  | 'presentation-slides'
   | 'video-prompt-studio'
   | 'photo-prompt-studio'
   | 'scenes-550'
@@ -18,7 +17,8 @@ export type NavView =
   | 'prompt-utility'
   | 'saved-prompts'
   | 'preset-packs'
-  | 'product-studio';
+  | 'product-studio'
+  | 'wedding-studio';
 
 interface SidebarProps {
   activeView: NavView;
@@ -112,29 +112,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </span>
             )}
           </button>
-
-          <button
-            type="button"
-            onClick={() => onViewChange('presentation-slides')}
-            title={isCollapsed ? 'သင်ခန်းစာ Presentation Slides' : undefined}
-            className={`flex items-center justify-between px-3 py-2 rounded-full transition-all text-left font-sans text-xs cursor-pointer ${
-              activeView === 'presentation-slides'
-                ? 'bg-[#1c1c1e] text-white font-bold shadow-xs ring-2 ring-[#ffd02f]/50'
-                : 'bg-gradient-to-r from-[#ffd02f]/20 via-[#ffd02f]/10 to-transparent hover:from-[#ffd02f]/30 border border-[#fcb900]/40 text-[#1c1c1e] font-bold'
-            } ${isCollapsed ? 'justify-center px-0' : ''}`}
-          >
-            <div className="flex items-center gap-2.5">
-              <span className={`material-symbols-outlined text-[19px] ${activeView === 'presentation-slides' ? 'text-[#ffd02f]' : 'text-[#b27b00]'}`}>
-                slideshow
-              </span>
-              {!isCollapsed && <span>သင်ခန်းစာ Slides</span>}
-            </div>
-            {!isCollapsed && (
-              <span className="text-[9px] px-2 py-0.5 rounded-full font-extrabold uppercase bg-[#ffd02f] text-[#1c1c1e] shadow-2xs">
-                မြန်မာဘာသာ
-              </span>
-            )}
-          </button>
         </div>
 
         {/* 1. Generative Workspace Navigation */}
@@ -148,6 +125,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             {[
               { id: 'video-prompt-studio' as NavView, icon: 'videocam', label: 'Video Prompt Studio', tag: 'VIDEO', tagColor: 'bg-[#05b187] text-black font-extrabold' },
               { id: 'photo-prompt-studio' as NavView, icon: 'photo_camera', label: 'Photo Prompt Studio', tag: 'PHOTO', tagColor: 'bg-[#ffd02f] text-black font-extrabold' },
+              { id: 'wedding-studio' as NavView, icon: 'favorite', label: 'Wedding Studio', tag: 'NEW', tagColor: 'bg-rose-100 text-rose-700 font-extrabold' },
               { id: 'scenes-550' as NavView, icon: 'auto_awesome_motion', label: 'Community Remix (550+)', tag: '550+', tagColor: 'bg-emerald-500 text-slate-950 font-black' },
               { id: 'pro-workstation' as NavView, icon: 'wb_iridescent', label: 'Pro Workstation', tag: 'Capture One', tagColor: 'bg-[#ffd02f] text-[#1c1c1e]' },
               { id: 'prompt-builder' as NavView, icon: 'auto_fix_high', label: 'Prompt Matrix', tag: null, tagColor: '' },

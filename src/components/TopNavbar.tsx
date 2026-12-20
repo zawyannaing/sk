@@ -10,7 +10,6 @@ interface TopNavbarProps {
   isGenerating?: boolean;
   onExport: () => void;
   onOpenUserDashboard?: () => void;
-  onOpenSlides?: () => void;
   isCollapsed?: boolean;
   onToggleCollapse?: () => void;
   activeMainSection?: 'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese';
@@ -26,7 +25,6 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
   isGenerating = false,
   onExport,
   onOpenUserDashboard,
-  onOpenSlides,
   isCollapsed = false,
   onToggleCollapse,
   activeMainSection,
@@ -144,20 +142,6 @@ export const TopNavbar: React.FC<TopNavbarProps> = ({
       {/* Right: Actions, Language Switch & User Avatar */}
       <div className="flex items-center gap-3 sm:gap-4">
         <div className="flex items-center gap-2">
-          {/* Tutorial / Presentation Slides Button */}
-          {onOpenSlides && (
-            <button
-              type="button"
-              onClick={onOpenSlides}
-              className="h-9 px-3 sm:px-3.5 rounded-full bg-[#fff8e0] hover:bg-[#fff0c0] border border-[#fcb900]/60 text-[#746019] flex items-center gap-1.5 font-sans text-xs font-bold transition-all cursor-pointer shadow-2xs hover:scale-105 active:scale-95"
-              title="မြန်မာဘာသာ သင်ခန်းစာ & အသုံးပြုပုံ Slides"
-            >
-              <span className="material-symbols-outlined text-[17px] text-[#b27b00]">slideshow</span>
-              <span className="hidden sm:inline">သင်ခန်းစာ Slides</span>
-              <span className="sm:hidden">Slides</span>
-            </button>
-          )}
-
           {/* Export Pill Button (Secondary border pill in Miro spec) */}
           <button
             type="button"

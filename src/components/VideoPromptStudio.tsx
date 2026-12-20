@@ -31,13 +31,14 @@ import {
   Video,
   Loader2,
   Cpu,
-  Activity,
-  LogIn
+  Activity
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { CHARACTER_REFERENCE_STYLES } from '../data/characterReferenceStyles';
 import { SupabaseService } from '../utils/supabaseClient';
 import { StoryboardSequenceStudio } from './StoryboardSequenceStudio';
+import { QualityTierPill } from './QualityTierPill';
+import { useQualityTier } from '../utils/qualityTier';
 
 export type VideoModel = 'Veo' | 'Sora' | 'Kling' | 'Hailuo' | 'Wan' | 'Seedance' | 'Runway-Gen3' | 'Luma-Dream';
 export type PromptFormat = 'json' | 'normal';
@@ -212,6 +213,7 @@ export const VideoPromptStudio: React.FC<VideoPromptStudioProps> = ({
   onBackToMatrix,
   onBackToPortal
 }) => {
+  const [qualityTier] = useQualityTier();
   const [studioMode, setStudioMode] = useState<'single-shot' | 'storyboard'>('single-shot');
   const [inputText, setInputText] = useState('');
   const [format, setFormat] = useState<PromptFormat>('json');
@@ -420,6 +422,7 @@ export const VideoPromptStudio: React.FC<VideoPromptStudioProps> = ({
           model: selectedModel,
           category: selectedCategory,
           format: format,
+          qualityTier,
           sectionOptions: {
             animation_style: animationInstruction || undefined,
             camera_movement: cameraInstruction,
@@ -535,91 +538,51 @@ export const VideoPromptStudio: React.FC<VideoPromptStudioProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#07080b] text-zinc-100 relative overflow-hidden font-sans selection:bg-[#05b187] selection:text-black">
-      
-      {/* ANIMATED BACKGROUND GRID & DRIFTING GLOW PARTICLES */}
-      <div 
-        className="absolute inset-0 pointer-events-none opacity-[0.09]"
-        style={{
-          backgroundImage: `
-            linear-gradient(to right, #384252 1px, transparent 1px),
-            linear-gradient(to bottom, #384252 1px, transparent 1px)
-          `,
-          backgroundSize: '40px 40px'
-        }}
-      />
-
-      {/* Floating Animated Ambient Blobs */}
-      <motion.div 
-        animate={{
-          scale: [1, 1.15, 1],
-          opacity: [0.15, 0.28, 0.15],
-          x: [0, 20, 0],
-          y: [0, -15, 0]
-        }}
-        transition={{ duration: 10, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[450px] bg-gradient-to-tr from-[#05b187]/15 via-[#00d2ff]/10 to-transparent blur-[130px] pointer-events-none rounded-full" 
-      />
+    <div className="min-h-screen bg-[#ffffff] text-[#101214] relative overflow-x-hidden font-sans selection:bg-[#1868db] selection:text-white">
 
       {/* TOP NAVBAR HEADER */}
-      <header className="relative z-20 flex flex-wrap items-center justify-between gap-2.5 px-3 sm:px-8 py-2.5 sm:py-4 border-b border-zinc-900/90 bg-[#07080b]/80 backdrop-blur-md">
+      <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2.5 px-3 sm:px-8 py-2.5 sm:py-3.5 border-b border-[#dddee1] bg-white">
         
-        {/* Left: 3 Sections Back Navigation & Title */}
+        {/* Left: Back Navigation & Title */}
         <div className="flex items-center gap-2 sm:gap-3 min-w-0">
           {onBackToPortal && (
-            <motion.button
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
+            <button
               type="button"
               onClick={onBackToPortal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 text-xs font-semibold transition-colors cursor-pointer mr-1 shadow-2xs"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#f0f1f2] text-[#292a2e] border border-[#dddee1] text-xs font-semibold transition-colors cursor-pointer mr-1"
             >
               <ArrowRight className="w-3.5 h-3.5 rotate-180" />
-              <span>3 Sections</span>
-            </motion.button>
+              <span>Back to Hub</span>
+            </button>
           )}
 
           <div className="flex items-center gap-2">
-            <span className="text-xs sm:text-base font-extrabold tracking-tight text-white flex items-center gap-1.5 sm:gap-2 truncate">
-              <span className="w-2.5 h-2.5 rounded-full bg-[#05b187] shadow-[0_0_10px_#05b187]" />
+            <span className="text-xs sm:text-base font-bold tracking-tight text-[#101214] flex items-center gap-1.5 sm:gap-2 truncate">
+              <span className="w-2 h-2 rounded-full bg-[#1868db]" />
               Video Prompt Studio
             </span>
-            <span className="text-[10px] bg-zinc-800 text-[#05b187] font-mono px-2 py-0.5 rounded-full border border-zinc-700/60 hidden sm:inline font-bold">
-              ANIMATION &amp; 3D ENGINE
+            <span className="text-[11px] bg-[#e9f2fe] text-[#1868db] px-2 py-0.5 rounded-[4px] border border-[#cfe1fd] hidden sm:inline font-semibold">
+              Cinema &amp; Motion
             </span>
           </div>
         </div>
 
-        {/* Right: Quick Action Buttons & Try Prompts */}
+        {/* Right: Quality Tier & Motion Simulator */}
         <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+          <div className="hidden md:block">
+            <QualityTierPill compact />
+          </div>
           
           {/* Motion Simulator Quick Button */}
-          <motion.button
-            whileHover={{ scale: 1.04 }}
-            whileTap={{ scale: 0.96 }}
+          <button
             type="button"
             onClick={() => setShowSimModal(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-800 text-xs font-semibold cursor-pointer shadow-sm"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white hover:bg-[#f0f1f2] text-[#101214] border border-[#dddee1] text-xs font-semibold cursor-pointer transition-colors"
           >
-            <Compass className="w-3.5 h-3.5 text-[#05b187]" />
+            <Compass className="w-3.5 h-3.5 text-[#1868db]" />
             <span className="hidden sm:inline">Motion Simulator</span>
-            <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-black/60 text-[#05b187]">3D</span>
-          </motion.button>
-
-          {/* Sign In / Login Button for Guests */}
-          {!SupabaseService.getSession() && (
-            <motion.button
-              whileHover={{ scale: 1.04 }}
-              whileTap={{ scale: 0.96 }}
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('open-supabase-auth'))}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-gradient-to-r from-emerald-400 to-teal-300 text-slate-950 font-black text-xs cursor-pointer shadow-sm hover:brightness-105 transition-all"
-              title="Sign in / Register"
-            >
-              <LogIn className="w-3.5 h-3.5 stroke-[2.5]" />
-              <span className="hidden sm:inline">Sign In</span>
-            </motion.button>
-          )}
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#f0f1f2] text-[#1868db] font-semibold">3D</span>
+          </button>
 
         </div>
       </header>

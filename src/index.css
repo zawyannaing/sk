@@ -1,6 +1,31 @@
 @import "tailwindcss";
 
 :root {
+  /* Bitbucket DESIGN.md System Tokens */
+  --bb-primary: #1868db;
+  --bb-on-primary: #ffffff;
+  --bb-primary-deep: #0052cc;
+  --bb-icon-blue: #1558bc;
+  --bb-canvas: #ffffff;
+  --bb-surface-wash: #e9f2fe;
+  --bb-surface-soft: #f8f8f8;
+  --bb-surface-lime: #d3f1a7;
+  --bb-surface-chip: #f0f1f2;
+  --bb-surface-field: #f4f5f7;
+  --bb-surface-field-soft: #fafbfc;
+  --bb-ink: #101214;
+  --bb-ink-body: #292a2e;
+  --bb-ink-muted: #505258;
+  --bb-ink-slate: #1c2b42;
+  --bb-ink-midnight: #091e42;
+  --bb-ink-field: #172b4d;
+  --bb-hairline: #b7b9be;
+  --bb-hairline-soft: #dddee1;
+  --bb-hairline-field: #dfe1e6;
+  --bb-success: #5b7f24;
+  --bb-shadow-nav: 0 0 1px rgba(9, 30, 66, 0.08), 0 4px 8px rgba(9, 30, 66, 0.08);
+  --bb-shadow-card: 0 1px 1px rgba(30, 31, 33, 0.25), 0 0 1px rgba(30, 31, 33, 0.31);
+
   --dr-bg-0: #020308;
   --dr-bg-1: #05070d;
   --dr-bg-2: #0a1020;
@@ -134,15 +159,58 @@ html {
 }
 
 body {
-  background-color: #0a0d14;
-  color: #f1f5f9;
-  font-family: 'Plus Jakarta Sans', 'Inter', 'Noto Sans Myanmar', -apple-system, BlinkMacSystemFont, sans-serif;
+  background-color: #ffffff;
+  color: #292a2e;
+  font-family: 'Inter', 'Noto Sans Myanmar', -apple-system, BlinkMacSystemFont, sans-serif;
   overflow-x: hidden;
   width: 100%;
   max-width: 100vw;
   margin: 0;
   padding: 0;
   -webkit-font-smoothing: antialiased;
+}
+
+/* Bitbucket DESIGN.md Elevation & Surface Utilities */
+.bb-nav {
+  background-color: var(--bb-canvas);
+  box-shadow: var(--bb-shadow-nav);
+}
+
+.bb-card-bordered {
+  background-color: var(--bb-canvas);
+  border: 1px solid var(--bb-hairline);
+  border-radius: 20px;
+}
+
+.bb-card-directory {
+  background-color: var(--bb-canvas);
+  border-radius: 8px;
+  box-shadow: var(--bb-shadow-card);
+}
+
+.bb-pill-primary {
+  background-color: var(--bb-primary);
+  color: var(--bb-on-primary);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 150ms ease;
+}
+
+.bb-pill-primary:hover:not(:disabled) {
+  background-color: var(--bb-primary-deep);
+}
+
+.bb-pill-outline {
+  background-color: var(--bb-canvas);
+  color: var(--bb-ink);
+  border: 2px solid var(--bb-ink);
+  border-radius: 9999px;
+  font-weight: 500;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.bb-pill-outline:hover:not(:disabled) {
+  background-color: var(--bb-surface-soft);
 }
 
 #root {
@@ -384,4 +452,372 @@ html[lang="my"] h6,
 
 .animate-beam-scan {
   animation: beam-scan 3.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* ============================================================================
+   BITBUCKET DESIGN.MD LIGHT-THEME ENGINE (.bb-theme-scope)
+   Converts dark/neon studio views cleanly to crisp #ffffff + #1868db Bitbucket
+   tokens with accessible #101214 / #292a2e / #505258 ink contrast.
+   ============================================================================ */
+.bb-theme-scope {
+  background-color: var(--bb-canvas);
+  color: var(--bb-ink-body);
+  color-scheme: light;
+  min-height: 100vh;
+}
+
+/* 1. Kill dark canvas & hex black backgrounds (including bg-black/20..60 overlays that turn muddy grey on light canvas) */
+.bb-theme-scope [class*="bg-[#0"],
+.bb-theme-scope .bg-black,
+.bb-theme-scope .bg-zinc-950,
+.bb-theme-scope [class*="bg-zinc-950/"],
+.bb-theme-scope .bg-slate-950,
+.bb-theme-scope [class*="bg-slate-950/"],
+.bb-theme-scope .bg-stone-950,
+.bb-theme-scope [class*="bg-stone-950/"],
+.bb-theme-scope .bg-neutral-950,
+.bb-theme-scope [class*="bg-neutral-950/"] {
+  background-color: #ffffff !important;
+  background-image: none !important;
+}
+
+/* Semi-transparent black boxes (dropzones, prompt boxes) -> crisp Bitbucket field surface #fafbfc */
+.bb-theme-scope .bg-black\/10,
+.bb-theme-scope .bg-black\/20,
+.bb-theme-scope .bg-black\/25,
+.bb-theme-scope .bg-black\/30,
+.bb-theme-scope .bg-black\/40,
+.bb-theme-scope .bg-black\/50,
+.bb-theme-scope .bg-black\/60,
+.bb-theme-scope .bg-black\/70,
+.bb-theme-scope .bg-black\/80 {
+  background-color: #fafbfc !important;
+  background-image: none !important;
+}
+
+/* Preserve translucent modal backdrops (Bitbucket midnight ink overlay) */
+.bb-theme-scope .fixed.inset-0[class*="bg-black"] {
+  background-color: rgba(9, 30, 66, 0.54) !important;
+}
+
+/* 2. Sticky headers -> Bitbucket 68px white nav bar with level-1 shadow */
+.bb-theme-scope header {
+  background-color: #ffffff !important;
+  border-bottom: 1px solid #dddee1 !important;
+  box-shadow: 0 0 1px rgba(9, 30, 66, 0.08), 0 4px 8px rgba(9, 30, 66, 0.08) !important;
+  color: #292a2e !important;
+}
+
+/* 3. Elevated dark cards & containers -> clean flat white or soft #f8f8f8 (never override Bitbucket #1868db blue!) */
+.bb-theme-scope [class*="bg-[#1"]:not(.bg-\[\#1868db\]):not(.bg-\[\#101214\]):not(.bb-pill-primary),
+.bb-theme-scope .bg-zinc-900,
+.bb-theme-scope [class*="bg-zinc-900/"],
+.bb-theme-scope .bg-slate-900,
+.bb-theme-scope [class*="bg-slate-900/"],
+.bb-theme-scope .bg-stone-900,
+.bb-theme-scope [class*="bg-stone-900/"],
+.bb-theme-scope .bg-neutral-900,
+.bb-theme-scope [class*="bg-neutral-900/"],
+.bb-theme-scope .glass-card,
+.bb-theme-scope .glass-pill {
+  background-color: #ffffff !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: 0 1px 1px rgba(30, 31, 33, 0.08), 0 0 1px rgba(30, 31, 33, 0.14) !important;
+}
+
+/* Secondary nested panels & chips */
+.bb-theme-scope .bg-zinc-800,
+.bb-theme-scope .bg-zinc-800\/40,
+.bb-theme-scope .bg-zinc-800\/50,
+.bb-theme-scope .bg-zinc-800\/60,
+.bb-theme-scope .bg-zinc-800\/80,
+.bb-theme-scope .bg-slate-800,
+.bb-theme-scope .bg-stone-800,
+.bb-theme-scope .bg-neutral-800 {
+  background-color: #f0f1f2 !important;
+  color: #292a2e !important;
+}
+
+/* Subtle colored washes (teal/emerald/pink/rose/purple/amber dark tints -> Bitbucket #e9f2fe blue wash) */
+.bb-theme-scope .bg-teal-950,
+.bb-theme-scope .bg-teal-950\/20,
+.bb-theme-scope .bg-teal-950\/30,
+.bb-theme-scope .bg-teal-950\/40,
+.bb-theme-scope .bg-emerald-950,
+.bb-theme-scope .bg-emerald-950\/20,
+.bb-theme-scope .bg-emerald-950\/30,
+.bb-theme-scope .bg-emerald-950\/40,
+.bb-theme-scope .bg-cyan-950\/40,
+.bb-theme-scope .bg-cyan-950\/80,
+.bb-theme-scope .bg-pink-950\/30,
+.bb-theme-scope .bg-rose-950\/30,
+.bb-theme-scope .bg-purple-950\/30,
+.bb-theme-scope .bg-teal-500\/10,
+.bb-theme-scope .bg-teal-500\/15,
+.bb-theme-scope .bg-teal-500\/20,
+.bb-theme-scope .bg-emerald-500\/10,
+.bb-theme-scope .bg-emerald-500\/15,
+.bb-theme-scope .bg-emerald-500\/20,
+.bb-theme-scope .bg-pink-500\/10,
+.bb-theme-scope .bg-pink-500\/15,
+.bb-theme-scope .bg-pink-500\/20,
+.bb-theme-scope .bg-rose-500\/10,
+.bb-theme-scope .bg-rose-500\/15,
+.bb-theme-scope .bg-rose-500\/20,
+.bb-theme-scope .bg-purple-500\/10,
+.bb-theme-scope .bg-purple-500\/15,
+.bb-theme-scope .bg-purple-500\/20,
+.bb-theme-scope .bg-cyan-500\/10,
+.bb-theme-scope .bg-cyan-500\/15,
+.bb-theme-scope .bg-cyan-500\/20,
+.bb-theme-scope .bg-\[\#05b187\]\/15,
+.bb-theme-scope .bg-\[\#05b187\]\/20 {
+  background-color: #e9f2fe !important;
+  background-image: none !important;
+}
+
+.bb-theme-scope .bg-amber-950\/40,
+.bb-theme-scope .bg-amber-500\/10,
+.bb-theme-scope .bg-amber-500\/15,
+.bb-theme-scope .bg-amber-500\/20,
+.bb-theme-scope .bg-yellow-500\/15,
+.bb-theme-scope .bg-yellow-500\/20 {
+  background-color: #fff8e0 !important;
+  background-image: none !important;
+}
+
+/* 4. Inputs, textareas & selects -> Bitbucket field surface (#fafbfc / #dfe1e6 / #172b4d) */
+.bb-theme-scope input,
+.bb-theme-scope textarea:not(.bg-transparent),
+.bb-theme-scope select {
+  background-color: #fafbfc !important;
+  color: #172b4d !important;
+  border-color: #dfe1e6 !important;
+}
+
+.bb-theme-scope textarea.bg-transparent {
+  background-color: transparent !important;
+  color: #172b4d !important;
+}
+
+.bb-theme-scope input::placeholder,
+.bb-theme-scope textarea::placeholder {
+  color: #505258 !important;
+}
+
+.bb-theme-scope input:focus,
+.bb-theme-scope textarea:focus,
+.bb-theme-scope select:focus {
+  border-color: #1868db !important;
+  outline: none !important;
+}
+
+/* 5. Hairline borders (Bitbucket #dddee1 / #dfe1e6) — exact resting classes only (never hijack hover:/focus-within:) */
+.bb-theme-scope .border-zinc-900,
+.bb-theme-scope .border-zinc-800,
+.bb-theme-scope .border-zinc-800\/40,
+.bb-theme-scope .border-zinc-800\/60,
+.bb-theme-scope .border-zinc-800\/80,
+.bb-theme-scope .border-zinc-800\/90,
+.bb-theme-scope .border-zinc-700,
+.bb-theme-scope .border-zinc-700\/60,
+.bb-theme-scope .border-zinc-700\/80,
+.bb-theme-scope .border-slate-800,
+.bb-theme-scope .border-slate-700,
+.bb-theme-scope .border-stone-800,
+.bb-theme-scope .border-stone-700,
+.bb-theme-scope .border-white\/10,
+.bb-theme-scope .border-white\/15,
+.bb-theme-scope .border-white\/20 {
+  border-color: #dddee1 !important;
+}
+
+/* Active colored borders ONLY when actually set as base border class */
+.bb-theme-scope .border-teal-500,
+.bb-theme-scope .border-teal-500\/40,
+.bb-theme-scope .border-teal-500\/50,
+.bb-theme-scope .border-emerald-500,
+.bb-theme-scope .border-emerald-500\/30,
+.bb-theme-scope .border-emerald-500\/40,
+.bb-theme-scope .border-emerald-500\/50,
+.bb-theme-scope .border-pink-500,
+.bb-theme-scope .border-pink-500\/40,
+.bb-theme-scope .border-pink-500\/50,
+.bb-theme-scope .border-rose-500,
+.bb-theme-scope .border-rose-500\/40,
+.bb-theme-scope .border-purple-500,
+.bb-theme-scope .border-purple-500\/40,
+.bb-theme-scope .border-cyan-500\/50,
+.bb-theme-scope .border-\[\#05b187\],
+.bb-theme-scope .border-\[\#05b187\]\/40 {
+  border-color: #1868db !important;
+}
+
+.bb-theme-scope .border-amber-500\/30,
+.bb-theme-scope .border-amber-500\/40,
+.bb-theme-scope .border-amber-500\/50 {
+  border-color: #e2b93b !important;
+}
+
+/* 6. Ink Typography Hierarchy (never light text on white) */
+.bb-theme-scope .text-white,
+.bb-theme-scope .text-zinc-50,
+.bb-theme-scope .text-zinc-100,
+.bb-theme-scope .text-slate-50,
+.bb-theme-scope .text-slate-100,
+.bb-theme-scope .text-stone-50,
+.bb-theme-scope .text-stone-100 {
+  color: #101214 !important;
+}
+
+.bb-theme-scope .text-zinc-200,
+.bb-theme-scope .text-zinc-300,
+.bb-theme-scope .text-slate-200,
+.bb-theme-scope .text-slate-300,
+.bb-theme-scope .text-stone-200,
+.bb-theme-scope .text-stone-300 {
+  color: #292a2e !important;
+}
+
+.bb-theme-scope .text-zinc-400,
+.bb-theme-scope .text-zinc-500,
+.bb-theme-scope .text-slate-400,
+.bb-theme-scope .text-slate-500,
+.bb-theme-scope .text-stone-400,
+.bb-theme-scope .text-stone-500 {
+  color: #505258 !important;
+}
+
+/* Unify neon accent text -> single Bitbucket Blue #1868db (exact non-hover classes only) */
+.bb-theme-scope .text-teal-300,
+.bb-theme-scope .text-teal-400,
+.bb-theme-scope .text-emerald-300,
+.bb-theme-scope .text-emerald-400,
+.bb-theme-scope .text-cyan-300,
+.bb-theme-scope .text-cyan-400,
+.bb-theme-scope .text-pink-300,
+.bb-theme-scope .text-pink-400,
+.bb-theme-scope .text-rose-300,
+.bb-theme-scope .text-rose-400,
+.bb-theme-scope .text-purple-300,
+.bb-theme-scope .text-purple-400,
+.bb-theme-scope .text-fuchsia-300,
+.bb-theme-scope .text-fuchsia-400,
+.bb-theme-scope .text-indigo-300,
+.bb-theme-scope .text-indigo-400,
+.bb-theme-scope .text-\[\#05b187\] {
+  color: #1868db !important;
+}
+
+.bb-theme-scope .text-amber-300,
+.bb-theme-scope .text-amber-400,
+.bb-theme-scope .text-yellow-300,
+.bb-theme-scope .text-yellow-400 {
+  color: #8a5300 !important;
+}
+
+/* 7. Primary Solid Buttons & Gradients -> Solid Flat Bitbucket Blue (#1868db) with crisp white text */
+.bb-theme-scope button[class*="bg-gradient-to-"],
+.bb-theme-scope button.bg-teal-500,
+.bb-theme-scope button.bg-teal-600,
+.bb-theme-scope button.bg-emerald-500,
+.bb-theme-scope button.bg-emerald-600,
+.bb-theme-scope button.bg-pink-500,
+.bb-theme-scope button.bg-pink-600,
+.bb-theme-scope button.bg-rose-500,
+.bb-theme-scope button.bg-rose-600,
+.bb-theme-scope button.bg-purple-500,
+.bb-theme-scope button.bg-purple-600,
+.bb-theme-scope button.bg-indigo-600,
+.bb-theme-scope button.bg-blue-600,
+.bb-theme-scope button.bg-\[\#05b187\],
+.bb-theme-scope button.bg-\[\#1c1c1e\] {
+  background-image: none !important;
+  background-color: #1868db !important;
+  color: #ffffff !important;
+  border-color: #1868db !important;
+  box-shadow: none !important;
+}
+
+.bb-theme-scope button[class*="bg-gradient-to-"]:hover,
+.bb-theme-scope button.bg-teal-500:hover,
+.bb-theme-scope button.bg-teal-600:hover,
+.bb-theme-scope button.bg-emerald-500:hover,
+.bb-theme-scope button.bg-emerald-600:hover,
+.bb-theme-scope button.bg-pink-500:hover,
+.bb-theme-scope button.bg-pink-600:hover,
+.bb-theme-scope button.bg-rose-500:hover,
+.bb-theme-scope button.bg-rose-600:hover,
+.bb-theme-scope button.bg-purple-500:hover,
+.bb-theme-scope button.bg-purple-600:hover,
+.bb-theme-scope button.bg-indigo-600:hover,
+.bb-theme-scope button.bg-blue-600:hover,
+.bb-theme-scope button.bg-\[\#05b187\]:hover,
+.bb-theme-scope button.bg-\[\#1c1c1e\]:hover {
+  background-color: #0052cc !important;
+}
+
+.bb-theme-scope button[class*="bg-gradient-to-"] *,
+.bb-theme-scope button.bg-teal-500 *,
+.bb-theme-scope button.bg-teal-600 *,
+.bb-theme-scope button.bg-emerald-500 *,
+.bb-theme-scope button.bg-emerald-600 *,
+.bb-theme-scope button.bg-pink-500 *,
+.bb-theme-scope button.bg-pink-600 *,
+.bb-theme-scope button.bg-rose-500 *,
+.bb-theme-scope button.bg-rose-600 *,
+.bb-theme-scope button.bg-purple-500 *,
+.bb-theme-scope button.bg-purple-600 *,
+.bb-theme-scope button.bg-indigo-600 *,
+.bb-theme-scope button.bg-blue-600 *,
+.bb-theme-scope button.bg-\[\#05b187\] *,
+.bb-theme-scope button.bg-\[\#1c1c1e\] * {
+  color: #ffffff !important;
+}
+
+/* 8. Remove neon glow blobs & heavy dark shadows */
+.bb-theme-scope .blur-3xl,
+.bb-theme-scope .blur-2xl {
+  display: none !important;
+}
+
+.bb-theme-scope .shadow-2xl,
+.bb-theme-scope .shadow-xl,
+.bb-theme-scope .shadow-lg {
+  box-shadow: 0 1px 1px rgba(30, 31, 33, 0.14), 0 0 1px rgba(30, 31, 33, 0.2) !important;
+}
+
+/* Preserve white captions sitting directly on dark photo scrim gradients */
+.bb-theme-scope [class*="bg-gradient-to-t"][class*="from-black"],
+.bb-theme-scope [class*="bg-gradient-to-t"][class*="from-black"] * {
+  color: #ffffff !important;
+}
+
+/* Always preserve solid Bitbucket primary blue & crisp white text */
+.bb-theme-scope .bb-pill-primary,
+.bb-theme-scope .bg-\[\#1868db\] {
+  background-color: #1868db !important;
+  color: #ffffff !important;
+  border-color: #1868db !important;
+}
+
+.bb-theme-scope .bb-pill-primary:hover,
+.bb-theme-scope .bg-\[\#1868db\]:hover,
+.bb-theme-scope .bg-\[\#0052cc\] {
+  background-color: #0052cc !important;
+  color: #ffffff !important;
+}
+
+.bb-theme-scope .bg-\[\#101214\] {
+  background-color: #101214 !important;
+  color: #ffffff !important;
+}
+
+.bb-theme-scope .bb-pill-primary *,
+.bb-theme-scope .bg-\[\#1868db\] *,
+.bb-theme-scope .bg-\[\#0052cc\] *,
+.bb-theme-scope .bg-\[\#101214\] * {
+  color: #ffffff !important;
 }

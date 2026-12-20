@@ -1,5 +1,5 @@
 // SHOW AI Studio - Production Progressive Web App Service Worker
-const CACHE_NAME = 'show-ai-studio-v1.1';
+const CACHE_NAME = 'show-ai-studio-v2.0';
 
 const STATIC_SHELL_ASSETS = [
   '/',
@@ -44,11 +44,15 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // 1. Never cache dynamic backend API requests or auth exchanges
+  // 1. Never cache dev/Vite modules, dynamic backend API requests, or external APIs
   if (
+    url.hostname === 'localhost' ||
+    url.hostname === '127.0.0.1' ||
     url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/src/') ||
+    url.pathname.startsWith('/@') ||
+    url.pathname.startsWith('/node_modules/') ||
     request.method !== 'GET' ||
-    url.origin.includes('supabase.co') ||
     url.origin.includes('openrouter.ai') ||
     url.origin.includes('generativelanguage.googleapis.com')
   ) {

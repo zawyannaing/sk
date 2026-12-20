@@ -33,7 +33,6 @@ import { PoseSelectionCarousel } from './PoseSelectionCarousel';
 import { EthnicStudioView } from './EthnicStudioView';
 import { FestivalsStudioView } from './FestivalsStudioView';
 import { FabricJewelrySwatchesView } from './FabricJewelrySwatchesView';
-import { BurmeseWeddingStudioView } from './BurmeseWeddingStudioView';
 import { BurmeseHairStudioView } from './BurmeseHairStudioView';
 import { SelectedOptionsSummaryModal } from './SelectedOptionsSummaryModal';
 import { buildComprehensiveMasterPrompt } from '../utils/promptBuilder';
@@ -369,8 +368,8 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
         onUpdateSelection({ subject: 'object', garmentStyle: '', makeupStyle: '' });
       }
     } else if (projectCategory === 'wedding') {
-      if (step1SubTab !== 'wedding-studio' && step1SubTab !== 'hair-studio' && step1SubTab !== 'swatches') {
-        setStep1SubTab('wedding-studio');
+      if (step1SubTab !== 'hair-studio' && step1SubTab !== 'swatches') {
+        setStep1SubTab('hair-studio');
       }
       if (selection.subject !== 'couple') {
         onUpdateSelection({ subject: 'couple' });
@@ -1393,15 +1392,6 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                       <>
                         <button
                           type="button"
-                          onClick={() => setStep1SubTab('wedding-studio')}
-                          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
-                            step1SubTab === 'wedding-studio' ? 'bg-emerald-500 text-black' : 'bg-zinc-900 text-zinc-400 hover:text-white'
-                          }`}
-                        >
-                          💍 Wedding Studio (42 Templates)
-                        </button>
-                        <button
-                          type="button"
                           onClick={() => setStep1SubTab('hair-studio')}
                           className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
                             step1SubTab === 'hair-studio' ? 'bg-emerald-500 text-black' : 'bg-zinc-900 text-zinc-400 hover:text-white'
@@ -1710,19 +1700,6 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                           <div className="text-[11px] text-zinc-400 mt-0.5">{item.mm}</div>
                         </button>
                       ))}
-                    </div>
-                  )}
-
-                  {/* Sub-tab: Wedding Studio Embedded */}
-                  {projectCategory === 'wedding' && step1SubTab === 'wedding-studio' && (
-                    <div className="w-full">
-                      <BurmeseWeddingStudioView
-                        language={language}
-                        engine={engine}
-                        onSendToMatrix={(p) => onUpdateSelection({ customSubjectDetails: p })}
-                        onSavePrompt={onSavePrompt}
-                        onSendToPhotoStudio={onSendToPhotoStudio}
-                      />
                     </div>
                   )}
 
@@ -3076,7 +3053,6 @@ export const BurmesePromptMatrix: React.FC<BurmesePromptMatrixProps> = ({
                   {[
                     { id: 'product', title: '📦 Product (Commercial & Craft)', desc: 'Burmese crafts, Mogok gems, lacquerware, Thanaka & silk', icon: '📦' },
                     { id: 'character', title: '👤 Character (Portrait & Ethnographic)', desc: '135 ethnic nationalities, royal archetypes & portraits', icon: '👤' },
-                    { id: 'wedding', title: '💍 Wedding (Bridal & Couple)', desc: 'Traditional Burmese wedding (42 Templates) & bridal hair', icon: '💍' },
                     { id: 'custom', title: '✨ Custom (Freeform Concept)', desc: 'Freeform prompt with AI semantic auto-distribution', icon: '✨' }
                   ].map(cat => (
                     <button

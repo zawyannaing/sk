@@ -1,0 +1,36 @@
+# =========================================================================
+# Show Care Suite — Reverse Proxy (Works Locally AND on DigitalOcean)
+# =========================================================================
+#
+# 1) LOCAL MAC TESTING (portless subdomains, run: caddy run --config central-hub/deploy/Caddyfile)
+#    - http://recap.localhost   -> 127.0.0.1:3000 (Recap Studio)
+#    - http://image.localhost   -> 127.0.0.1:3001 (Image Studio)
+#    - http://auth.localhost    -> 127.0.0.1:4000 (Central Auth & Credit Admin)
+#
+# 2) DIGITALOCEAN PRODUCTION (show-ai-studio.com):
+#    Uncomment the production block below (and comment out the .localhost block) on your VPS.
+#    Caddy automatically provisions & renews free Let's Encrypt HTTPS SSL!
+#
+# show-ai-studio.com, www.show-ai-studio.com, recap.show-ai-studio.com {
+#     reverse_proxy 127.0.0.1:3000
+# }
+#
+# image.show-ai-studio.com {
+#     reverse_proxy 127.0.0.1:3001
+# }
+#
+# auth.show-ai-studio.com {
+#     reverse_proxy 127.0.0.1:4000
+# }
+
+http://recap.localhost {
+    reverse_proxy 127.0.0.1:3000
+}
+
+http://image.localhost {
+    reverse_proxy 127.0.0.1:3001
+}
+
+http://auth.localhost {
+    reverse_proxy 127.0.0.1:4000
+}

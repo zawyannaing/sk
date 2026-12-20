@@ -6,7 +6,6 @@ import { PromptUtilitySuite } from './PromptUtilitySuite';
 import { PresetLibraryView } from './PresetLibraryView';
 import { SavedPromptsView, SavedPromptItem } from './SavedPromptsView';
 import { ProfessionalStudioWorkstation } from './ProfessionalStudioWorkstation';
-import { BurmeseWeddingStudioView } from './BurmeseWeddingStudioView';
 import { BurmeseHairStudioView } from './BurmeseHairStudioView';
 import { EthnicStudioView } from './EthnicStudioView';
 import { FestivalsStudioView } from './FestivalsStudioView';
@@ -40,7 +39,6 @@ import { SupabaseService } from '../utils/supabaseClient';
 
 export type DetailBurmeseRoom = 
   | 'prompt-builder'
-  | 'wedding-studio'
   | 'hair-studio'
   | 'ethnic-studio'
   | 'festivals-studio'
@@ -86,7 +84,6 @@ const DEPARTMENTS: DepartmentMeta[] = [
     descriptionMm: 'နန်းတွင်း၊ သနပ်ခါး၊ ရိုးရာပိုးချိတ်ထည် Master Prompt',
     rooms: [
       'prompt-builder',
-      'wedding-studio',
       'hair-studio',
       'ethnic-studio',
       'festivals-studio',
@@ -126,17 +123,6 @@ const ROOM_METAS: Record<DetailBurmeseRoom, RoomMeta> = {
     taglineMm: 'နန်းတွင်း၊ သနပ်ခါး၊ ရိုးရာပိုးချိတ်ထည် Master Prompt တည်ဆောက်ရာ',
     icon: 'auto_fix_high',
     badge: 'Core Engine',
-    recommended: true
-  },
-  'wedding-studio': {
-    id: 'wedding-studio',
-    department: 'heritage',
-    titleEn: 'Wedding Studio',
-    titleMm: 'မင်္ဂလာဆောင် စတူဒီယို',
-    taglineEn: '62+ Royal Palace, Ballroom & Scenic Wedding Templates with 100% Face Lock',
-    taglineMm: 'နန်းတွင်း၊ ခန်းမကြီး၊ ပုဂံနှင့် သဘာဝအလှ မင်္ဂလာဆောင် Template ၆၂ ခု (မူရင်းရုပ် ၁၀၀% မပြောင်းလဲစေရန်)',
-    icon: 'favorite',
-    badge: '62 Templates',
     recommended: true
   },
   'hair-studio': {
@@ -852,16 +838,6 @@ export const DetailBurmeseHub: React.FC<DetailBurmeseHubProps> = ({
             onNavigateView={handleNavigateRoom}
             onSendToPhotoStudio={onSendToPhotoStudio}
             activeTabOverride={matrixTargetTab}
-          />
-        )}
-
-        {activeRoom === 'wedding-studio' && (
-          <BurmeseWeddingStudioView
-            language={language}
-            onSendToMatrix={onLoadPromptToMatrix}
-            onSavePrompt={onSavePrompt}
-            onSendToPhotoStudio={onSendToPhotoStudio}
-            engine={engine}
           />
         )}
 

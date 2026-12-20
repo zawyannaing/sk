@@ -296,37 +296,39 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
   };
 
   return (
-    <div className="w-full min-h-screen bg-[#07090e] text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-black">
-      {/* Top Navbar */}
-      <header className="sticky top-0 z-30 w-full bg-zinc-950/85 backdrop-blur-xl border-b border-zinc-800/80 px-4 sm:px-8 py-3.5">
-        <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
+    <div className="w-full min-h-screen bg-[#ffffff] text-[#101214] flex flex-col justify-between antialiased">
+      {/* Clean Bitbucket Sticky Top Navbar */}
+      <header className="sticky top-0 z-30 w-full bg-white border-b border-[#dddee1]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onBackToPortal}
-              className="p-2 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-800 transition-colors flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
+              className="h-9 px-3 rounded-[6px] bg-white hover:bg-[#f0f1f2] text-[#292a2e] border border-[#dddee1] transition-colors inline-flex items-center gap-1.5 text-[13px] font-semibold cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">Main Portal</span>
+              <span className="hidden sm:inline">Back to Hub</span>
             </button>
-            <div className="h-5 w-px bg-zinc-800 hidden sm:block" />
-            
-            {/* Dual Segment Switcher: 550+ Scenes vs Community Creations */}
-            <div className="flex items-center p-1 bg-zinc-900/90 rounded-2xl border border-zinc-800">
+            <div className="h-5 w-px bg-[#dddee1] hidden sm:block" />
+
+            {/* Dual Segment Switcher: 768+ Scenes vs Community Creations */}
+            <div className="inline-flex items-center p-1 bg-[#f0f1f2] rounded-[8px] border border-[#dddee1]">
               <button
                 type="button"
                 onClick={() => setHubTab('scenes-550')}
-                className={`flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-2 px-3 py-1.5 rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   hubTab === 'scenes-550'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/25'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-[#1868db] text-white'
+                    : 'text-[#505258] hover:text-[#101214]'
                 }`}
               >
-                <Compass className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>768+ Cinema Scenes</span>
+                <Compass className="w-3.5 h-3.5 shrink-0" />
+                <span>Cinema Scenes</span>
                 <span
-                  className={`text-[10px] px-1.5 py-0.2 rounded-full font-black ${
-                    hubTab === 'scenes-550' ? 'bg-slate-950 text-emerald-400' : 'bg-zinc-800 text-zinc-400'
+                  className={`text-[11px] px-1.5 py-0.5 rounded-[4px] font-semibold leading-none ${
+                    hubTab === 'scenes-550'
+                      ? 'bg-[#0052cc] text-white'
+                      : 'bg-white text-[#505258] border border-[#dddee1]'
                   }`}
                 >
                   768
@@ -336,14 +338,13 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
               <button
                 type="button"
                 onClick={() => setHubTab('creations')}
-                className={`flex items-center gap-2 px-3 sm:px-4 py-1.5 sm:py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[13px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   hubTab === 'creations'
-                    ? 'bg-emerald-500 text-slate-950 shadow-md shadow-emerald-500/25'
-                    : 'text-zinc-400 hover:text-white'
+                    ? 'bg-[#1868db] text-white'
+                    : 'text-[#505258] hover:text-[#101214]'
                 }`}
               >
-                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span className="hidden xs:inline">Community</span>
+                <Sparkles className="w-3.5 h-3.5 shrink-0" />
                 <span>Creations</span>
               </button>
             </div>
@@ -354,7 +355,7 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
               <button
                 type="button"
                 onClick={() => setIsShareModalOpen(true)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold text-black bg-gradient-to-r from-emerald-400 to-teal-400 hover:from-emerald-300 hover:to-teal-300 shadow-md shadow-emerald-500/20 transition-all cursor-pointer active:scale-95"
+                className="h-9 px-4 bb-pill-primary text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
                 <span>{isMm ? 'Prompt မျှဝေမည်' : 'Share Creation'}</span>
@@ -386,41 +387,41 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
           />
         </div>
       ) : (
-      <main className="max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-8 space-y-8 flex-1">
-        {/* Banner Section */}
-        <div className="rounded-3xl bg-gradient-to-r from-emerald-950/40 via-zinc-900 to-teal-950/30 border border-emerald-500/30 p-6 sm:p-8 shadow-2xl relative overflow-hidden space-y-4">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+      <main className="max-w-[1200px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6 flex-1">
+        {/* Clean Light Banner Section */}
+        <div className="rounded-[12px] bg-[#f8f9fb] border border-[#dddee1] p-5 sm:p-7 space-y-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
             <div className="space-y-2 max-w-2xl">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono text-xs uppercase tracking-wider">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#e9f2fe] border border-[#cfe1fd] text-[#1868db] text-[12px] font-semibold">
                 <Flame className="w-3.5 h-3.5" />
-                <span>Trending Global AI Prompt Creations</span>
+                <span>Trending Prompt Creations</span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                {isMm ? 'စိတ်ကူးစိတ်သန်းများကို ကလစ်တစ်ချက်ဖြင့် Remix ပြုလုပ်ပါ' : 'Remix Inspiring Master Prompts with 1-Click'}
+              <h1 className="text-[24px] sm:text-[32px] font-semibold text-[#101214] tracking-[-0.02em] leading-[1.2]">
+                {isMm ? 'စိတ်ကူးစိတ်သန်းများကို ကလစ်တစ်ချက်ဖြင့် Remix ပြုလုပ်ပါ' : 'Remix Master Prompts in 1-Click'}
               </h1>
-              <p className="text-sm text-zinc-400 leading-relaxed">
+              <p className="text-[14px] text-[#505258] leading-[1.6]">
                 {isMm
-                  ? 'ကမ္ဘာအရပ်ရပ်မှ ထိပ်တန်း Creator များ ဖန်တီးထားသော မြန်မာ့ရိုးရာ၊ မင်္ဂလာဆောင်၊ ဆံပင်ပုံစံနှင့် စတူဒီယို Master Prompt များကို ကြည့်ရှုပြီး "Remix" ခလုတ်ဖြင့် မိမိ၏ Studio ထဲသို့ တိုက်ရိုက် ထည့်သွင်း အသုံးပြုနိုင်ပါသည်။'
-                  : 'Browse award-winning cultural, wedding, and hairstyle prompts. Hit "Remix Prompt" to instantly load the full prompt and settings into your Studio.'}
+                  ? 'မြန်မာ့ရိုးရာ၊ မင်္ဂလာဆောင်၊ ဆံပင်ပုံစံနှင့် စတူဒီယို Master Prompt များကို ကြည့်ရှုပြီး "Remix" ခလုတ်ဖြင့် Studio ထဲသို့ တိုက်ရိုက် ထည့်သွင်း အသုံးပြုနိုင်ပါသည်။'
+                  : 'Browse cultural, wedding, and studio prompts. Hit "Remix Prompt" to load the full prompt and settings directly into your Studio.'}
               </p>
             </div>
 
-            <div className="flex items-center gap-3 shrink-0">
-              <div className="p-3.5 rounded-2xl bg-zinc-900/90 border border-zinc-800 text-center min-w-[100px]">
-                <div className="text-2xl font-extrabold text-emerald-400">{filteredCreations.length}</div>
-                <div className="text-[10px] font-mono text-zinc-400 uppercase">Creations</div>
+            <div className="flex items-center gap-2.5 shrink-0">
+              <div className="px-4 py-3 rounded-[8px] bg-white border border-[#dddee1] text-center min-w-[96px]">
+                <div className="text-[22px] font-bold text-[#101214]">{filteredCreations.length}</div>
+                <div className="text-[11px] font-medium text-[#505258] uppercase">Creations</div>
               </div>
-              <div className="p-3.5 rounded-2xl bg-zinc-900/90 border border-emerald-500/40 text-center min-w-[100px] bg-emerald-950/20">
-                <div className="text-2xl font-extrabold text-teal-300">1-Click</div>
-                <div className="text-[10px] font-mono text-emerald-300 uppercase">Remix Hub</div>
+              <div className="px-4 py-3 rounded-[8px] bg-[#e9f2fe] border border-[#cfe1fd] text-center min-w-[96px]">
+                <div className="text-[22px] font-bold text-[#1868db]">1-Click</div>
+                <div className="text-[11px] font-semibold text-[#1868db] uppercase">Remix</div>
               </div>
             </div>
           </div>
 
           {/* Search & Category Filter Toolbar */}
-          <div className="pt-4 border-t border-zinc-800/80 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="pt-4 border-t border-[#dddee1] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             {/* Category Pills */}
-            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
               {CATEGORIES.map((cat) => {
                 const isActive = selectedCategory === cat;
                 const count = cat === 'All' 
@@ -431,10 +432,10 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
                     key={cat}
                     type="button"
                     onClick={() => setSelectedCategory(cat)}
-                    className={`px-3.5 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
+                    className={`px-3 py-1.5 rounded-[6px] text-[12.5px] font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
                       isActive
-                        ? 'bg-emerald-500 text-black shadow-md shadow-emerald-500/25'
-                        : 'bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-white border border-zinc-800'
+                        ? 'bg-[#1868db] text-white border-[#1868db]'
+                        : 'bg-white hover:bg-[#f0f1f2] text-[#292a2e] border-[#dddee1]'
                     }`}
                   >
                     {cat} ({count})
@@ -445,20 +446,20 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
 
             {/* Search Input */}
             <div className="relative w-full lg:w-72 shrink-0">
-              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500" />
+              <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-[#505258]" />
               <input
                 type="text"
                 placeholder={isMm ? 'Prompt သို့မဟုတ် Tag ရှာပါ...' : 'Search prompts, tags, or styles...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full bg-zinc-900 border border-zinc-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                className="w-full h-9 bg-white border border-[#dddee1] rounded-[6px] pl-9 pr-3 text-[13px] text-[#101214] placeholder-[#505258] focus:outline-none focus:border-[#1868db]"
               />
             </div>
           </div>
         </div>
 
-        {/* Gallery Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {/* Clean Bitbucket Light Gallery Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredCreations.map((item) => {
             const isLiked = !!userLikes[item.id];
             const isCopied = copiedId === item.id;
@@ -467,61 +468,59 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
             return (
               <div
                 key={item.id}
-                className="group rounded-3xl bg-zinc-900/80 border border-zinc-800 hover:border-emerald-500/50 transition-all duration-300 overflow-hidden flex flex-col shadow-xl hover:shadow-2xl hover:shadow-emerald-950/20"
+                className="group rounded-[10px] bg-white border border-[#dddee1] hover:border-[#1868db] transition-colors overflow-hidden flex flex-col"
               >
-                {/* Image Banner */}
-                <div className="relative aspect-[4/3] w-full overflow-hidden bg-zinc-950">
+                {/* Clean Photo Header (no dark text overlay) */}
+                <div className="relative aspect-[4/3] w-full overflow-hidden bg-[#f0f1f2]">
                   <img
                     src={item.imageUrl}
                     alt={item.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                     loading="lazy"
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/20 to-transparent" />
 
-                  {/* Top Badges */}
-                  <div className="absolute top-3 left-3 flex items-center gap-1.5 flex-wrap max-w-[70%]">
-                    <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-950/80 text-emerald-300 border border-emerald-500/40 backdrop-blur-md">
+                  {/* Top-Left Clean Light Badges */}
+                  <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5 flex-wrap max-w-[70%]">
+                    <span className="px-2 py-0.5 rounded-[4px] text-[11px] font-semibold bg-white/95 text-[#1868db] border border-[#dddee1]">
                       {item.category}
                     </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-zinc-900/80 text-zinc-300 border border-zinc-700/60 backdrop-blur-md">
+                    <span className="px-1.5 py-0.5 rounded-[4px] text-[11px] font-mono bg-white/95 text-[#292a2e] border border-[#dddee1]">
                       {item.aspectRatio}
                     </span>
                   </div>
 
                   {/* Like Button on Image */}
-                  <div className="absolute top-3 right-3">
+                  <div className="absolute top-2.5 right-2.5">
                     <button
                       type="button"
                       onClick={() => handleToggleLike(item.id)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-bold transition-all cursor-pointer ${
+                      className={`flex items-center gap-1 px-2.5 py-1 rounded-full border text-[12px] font-semibold transition-colors cursor-pointer ${
                         isLiked
-                          ? 'bg-rose-500/90 text-white border-rose-400 shadow-md shadow-rose-500/30'
-                          : 'bg-black/60 text-zinc-300 border-white/20 hover:text-white hover:bg-black/80'
+                          ? 'bg-[#1868db] text-white border-[#1868db]'
+                          : 'bg-white/95 text-[#292a2e] border-[#dddee1] hover:border-[#1868db]'
                       }`}
                     >
-                      <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-white' : 'text-rose-400'}`} />
+                      <Heart className={`w-3.5 h-3.5 ${isLiked ? 'fill-current text-white' : 'text-[#1868db]'}`} />
                       <span>{item.likesCount}</span>
                     </button>
                   </div>
+                </div>
 
-                  {/* Title overlay */}
-                  <div className="absolute bottom-3 inset-x-4">
-                    <h3 className="text-base font-bold text-white group-hover:text-emerald-300 transition-colors leading-snug">
+                {/* Card Body — 100% Crisp Light Contrast */}
+                <div className="p-4 flex-1 flex flex-col justify-between space-y-3.5 bg-white">
+                  <div>
+                    <h3 className="text-[15px] font-bold text-[#101214] group-hover:text-[#1868db] transition-colors leading-snug">
                       {item.title}
                     </h3>
                     {item.titleMm && (
-                      <p className="text-xs text-emerald-400 font-medium mt-0.5 line-clamp-1">
+                      <p className="font-myanmar text-[12.5px] text-[#505258] mt-0.5 line-clamp-1">
                         {item.titleMm}
                       </p>
                     )}
                   </div>
-                </div>
 
-                {/* Card Body */}
-                <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                   {/* Author Header */}
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between text-[12px]">
                     <button
                       type="button"
                       onClick={() => handleOpenCreator(item)}
@@ -531,14 +530,14 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
                       <img
                         src={item.authorAvatar}
                         alt={item.author}
-                        className="w-6 h-6 rounded-full object-cover border border-zinc-700 group-hover/author:border-emerald-500"
+                        className="w-6 h-6 rounded-full object-cover border border-[#dddee1]"
                       />
-                      <span className="font-semibold text-zinc-300 group-hover/author:text-white">{item.author}</span>
+                      <span className="font-semibold text-[#292a2e] group-hover/author:text-[#1868db]">{item.author}</span>
                       {item.isVerifiedCreator && (
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#1868db]" />
                       )}
                     </button>
-                    <span className="text-[10px] text-zinc-500">{item.createdAt}</span>
+                    <span className="text-[11px] text-[#505258]">{item.createdAt}</span>
                   </div>
 
                   {/* Tags */}
@@ -546,7 +545,7 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
                     {item.tags.map((tag, idx) => (
                       <span
                         key={idx}
-                        className="text-[10px] px-2 py-0.5 rounded-md bg-zinc-950 border border-zinc-800 text-zinc-400"
+                        className="text-[11px] px-2 py-0.5 rounded-[4px] bg-[#f0f1f2] text-[#505258] font-medium"
                       >
                         {tag}
                       </span>
@@ -559,7 +558,7 @@ export const CommunityShowcaseHub: React.FC<CommunityShowcaseHubProps> = ({
                       <button
                         type="button"
                         onClick={() => setExpandedId(isExpanded ? null : item.id)}
-                        className="text-[11px] text-emerald-400 hover:text-emerald-300 font-semibold cursor-pointer"
+                        className="text-[12px] text-[#1868db] hover:underline font-semibold cursor-pointer"
                       >
                         {isExpanded ? 'Hide Prompt' : 'Inspect Master Prompt'}
                       </button>

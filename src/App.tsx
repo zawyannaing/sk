@@ -1,38 +1,41 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, Suspense, lazy } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { Language, UserProfile, MatrixSelection } from './types';
 import type { NavView } from './components/Sidebar';
-import { BurmesePromptMatrix } from './components/BurmesePromptMatrix';
-import { ProfessionalStudioWorkstation } from './components/ProfessionalStudioWorkstation';
-import { CompositeHarmonizerStudio } from './components/CompositeHarmonizerStudio';
-import { PhotoManipulationStudio } from './components/PhotoManipulationStudio';
-import { BabyStudioView } from './components/BabyStudioView';
-import { PhotoEditStudio } from './components/PhotoEditStudio';
-import { PromptUtilitySuite } from './components/PromptUtilitySuite';
-import { PresetLibraryView } from './components/PresetLibraryView';
-import { SavedPromptsView, SavedPromptItem } from './components/SavedPromptsView';
-import { UserDashboardModal } from './components/dashboard/UserDashboardModal';
-import { MyanmarPresentationSlides } from './components/MyanmarPresentationSlides';
-import { VideoPromptStudio } from './components/VideoPromptStudio';
-import { PhotoPromptStudio } from './components/PhotoPromptStudio';
+import type { SavedPromptItem } from './components/SavedPromptsView';
 import { MainPortalHub, MainSectionType } from './components/MainPortalHub';
-import { DetailBurmeseHub, DetailBurmeseRoom } from './components/DetailBurmeseHub';
-import { CommunityShowcaseHub } from './components/CommunityShowcaseHub';
+import type { DetailBurmeseRoom } from './components/DetailBurmeseHub';
 import { StorageService } from './utils/storageService';
 import { SupabaseCloudHub } from './components/SupabaseCloudHub';
 import { SupabaseService } from './utils/supabaseClient';
 import { ScrollProgressBar } from './components/ScrollProgressBar';
 import { PWAInstallPrompt } from './components/PWAInstallPrompt';
-import { MasterLandingPage } from './components/MasterLandingPage';
-import { AuthPage } from './components/auth/AuthPage';
 import { AuthMode } from './components/auth/types';
-import { AdminPanelHub } from './components/admin/AdminPanelHub';
+import { getCentralAuthUrl, getSuiteUrls, CentralAuthClient } from './utils/centralAuth';
 import { AnnouncementSystem } from './components/announcements/AnnouncementSystem';
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { MaintenanceSettings } from './components/admin/types';
-import { Scenes550Explorer } from './components/scenes/Scenes550Explorer';
-import { TopupCreditModal } from './components/pricing/TopupCreditModal';
-import { OnlineShopProductStudio } from './components/OnlineShopProductStudio';
+
+// Lazy-loaded Studio Workspaces & Modals (shrinks initial mobile 4G bundle drastically)
+const VideoPromptStudio = lazy(() => import('./components/VideoPromptStudio').then(m => ({ default: m.VideoPromptStudio })));
+const PhotoPromptStudio = lazy(() => import('./components/PhotoPromptStudio').then(m => ({ default: m.PhotoPromptStudio })));
+const BurmesePromptStudio4Step = lazy(() => import('./components/BurmesePromptStudio4Step').then(m => ({ default: m.BurmesePromptStudio4Step })));
+const CommunityShowcaseHub = lazy(() => import('./components/CommunityShowcaseHub').then(m => ({ default: m.CommunityShowcaseHub })));
+const ProductAdStudioSimple = lazy(() => import('./components/ProductAdStudioSimple').then(m => ({ default: m.ProductAdStudioSimple })));
+const WeddingStudioView = lazy(() => import('./components/wedding/WeddingStudioView').then(m => ({ default: m.WeddingStudioView })));
+const UserDashboardModal = lazy(() => import('./components/dashboard/UserDashboardModal').then(m => ({ default: m.UserDashboardModal })));
+const MasterLandingPage = lazy(() => import('./components/MasterLandingPage').then(m => ({ default: m.MasterLandingPage })));
+const AuthPage = lazy(() => import('./components/auth/AuthPage').then(m => ({ default: m.AuthPage })));
+const TopupCreditModal = lazy(() => import('./components/pricing/TopupCreditModal').then(m => ({ default: m.TopupCreditModal })));
+
+const StudioLoadingFallback: React.FC = () => (
+  <div className="min-h-screen bg-[#ffffff] flex items-center justify-center p-6">
+    <div className="flex items-center gap-3 px-4 py-3 rounded-[8px] border border-[#dddee1] bg-[#fafbfc] text-[13.5px] font-medium text-[#505258]">
+      <span className="w-4 h-4 rounded-full border-2 border-[#1868db] border-t-transparent animate-spin" />
+      <span>Loading studio workspace...</span>
+    </div>
+  </div>
+);
 
 const DEFAULT_SELECTION: MatrixSelection = {
   subject: 'woman',
@@ -111,18 +114,17 @@ const CLEAN_RESET_SELECTION: MatrixSelection = {
 export default function App() {
   const [isLandingPage, setIsLandingPage] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
-      // If user specifically navigates to #app or #admin, skip landing
-      if (window.location.hash === '#app' || window.location.hash === '#admin' || window.location.pathname.startsWith('/admin')) {
-        return false;
+      if (window.location.hash === '#landing') {
+        return true;
       }
     }
-    // Start on the Landing Page by default for all visitors
-    return true;
+    // Open directly into the clean Bitbucket-styled Studio Hub
+    return false;
   });
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [authModalMode, setAuthModalMode] = useState<AuthMode>('signin');
   const [authTargetSection, setAuthTargetSection] = useState<string | undefined>(undefined);
-  const [activeMainSection, setActiveMainSection] = useState<'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'admin' | 'product-studio'>('portal');
+  const [activeMainSection, setActiveMainSection] = useState<'portal' | 'video-prompt' | 'photo-prompt' | 'detail-burmese' | 'community' | 'product-studio' | 'wedding-studio'>('portal');
   const [detailBurmeseRoom, setDetailBurmeseRoom] = useState<DetailBurmeseRoom>('prompt-builder');
   const [activeView, setActiveView] = useState<NavView>('portal');
   const [engine, setEngine] = useState<string>('midjourney-v6');
@@ -168,17 +170,22 @@ export default function App() {
     }
   }, [language]);
 
-  // Check Maintenance mode & Admin status
+  // Check Maintenance mode & Admin status from Central Hub (:4000/api/public/settings)
   useEffect(() => {
     const checkSystemStatus = async () => {
       try {
-        const [adminStatus, maintSettings] = await Promise.all([
-          SupabaseService.checkIsAdmin(),
-          SupabaseService.fetchAppSettings('maintenance')
+        const [meRes, settingsRes] = await Promise.all([
+          CentralAuthClient.me(),
+          fetch(`${getCentralAuthUrl()}/api/public/settings`).then(r => (r.ok ? r.json() : null)).catch(() => null)
         ]);
-        setIsAdmin(adminStatus);
-        if (maintSettings && typeof maintSettings === 'object') {
-          setMaintenance(maintSettings);
+        setIsAdmin(meRes.user?.role === 'admin');
+        if (settingsRes?.settings) {
+          const msg = String(settingsRes.settings.maintenanceMessage || '').trim();
+          setMaintenance({
+            active: Boolean(settingsRes.settings.maintenanceMode),
+            notice_en: msg || 'Show Care Studio is temporarily in maintenance mode. Please check back shortly.',
+            notice_my: msg || 'စနစ်ပြုပြင်ထိန်းသိမ်းနေပါသဖြင့် ခေတ္တစောင့်ဆိုင်းပေးပါ။'
+          });
         }
       } catch {}
     };
@@ -187,8 +194,12 @@ export default function App() {
     const handleAuthChange = () => {
       checkSystemStatus();
     };
+    window.addEventListener('showcare-central-auth-changed', handleAuthChange);
     window.addEventListener('supabase-cloud-refresh', handleAuthChange);
-    return () => window.removeEventListener('supabase-cloud-refresh', handleAuthChange);
+    return () => {
+      window.removeEventListener('showcare-central-auth-changed', handleAuthChange);
+      window.removeEventListener('supabase-cloud-refresh', handleAuthChange);
+    };
   }, []);
 
   // Listen for open-user-profile event
@@ -198,23 +209,15 @@ export default function App() {
     return () => window.removeEventListener('open-user-profile', handleOpenProfile);
   }, []);
 
-  // Listen for admin panel open event & URL hash routing
+  // Admin panel opens only when an authenticated admin triggers open-admin-panel (no public /admin redirect)
   useEffect(() => {
     const handleOpenAdmin = () => {
-      setActiveMainSection('admin');
-      setIsLandingPage(false);
+      if (!isAdmin) return;
+      window.open(getSuiteUrls().admin, '_blank', 'noopener,noreferrer');
     };
     window.addEventListener('open-admin-panel', handleOpenAdmin);
-
-    if (typeof window !== 'undefined') {
-      if (window.location.hash === '#admin' || window.location.pathname.startsWith('/admin')) {
-        setActiveMainSection('admin');
-        setIsLandingPage(false);
-      }
-    }
-
     return () => window.removeEventListener('open-admin-panel', handleOpenAdmin);
-  }, []);
+  }, [isAdmin]);
 
   // Listen for Supabase login/auth refresh to smoothly transition from landing page
   useEffect(() => {
@@ -264,6 +267,9 @@ export default function App() {
       } else if (targetSec === 'product-studio') {
         setActiveMainSection('product-studio');
         setActiveView('product-studio');
+      } else if (targetSec === 'wedding-studio') {
+        setActiveMainSection('wedding-studio');
+        setActiveView('wedding-studio');
       } else if (targetSec === 'portal') {
         setActiveMainSection('portal');
         setActiveView('portal');
@@ -333,6 +339,11 @@ export default function App() {
       setActiveView('product-studio');
       return;
     }
+    if (sec === 'wedding-studio') {
+      setActiveMainSection('wedding-studio');
+      setActiveView('wedding-studio');
+      return;
+    }
     setActiveMainSection(sec);
     if (sec === 'video-prompt') setActiveView('video-prompt-studio');
     else if (sec === 'photo-prompt') setActiveView('photo-prompt-studio');
@@ -358,11 +369,11 @@ export default function App() {
       setActiveView('portal');
     } else if (view === 'product-studio') {
       setActiveMainSection('product-studio');
+    } else if (view === 'wedding-studio') {
+      setActiveMainSection('wedding-studio');
     } else if (view === 'scenes-550') {
       setActiveMainSection('community');
       setActiveView('community' as any);
-    } else if (view === 'presentation-slides') {
-      // Presentation slides overlay
     } else {
       setActiveMainSection('detail-burmese');
       setDetailBurmeseRoom(view as DetailBurmeseRoom);
@@ -519,7 +530,7 @@ export default function App() {
         />
 
         {/* Global Maintenance Mode Gate (Admins & Admin panel bypass) */}
-        {maintenance?.active && !isAdmin && activeMainSection !== 'admin' ? (
+        {maintenance?.active && !isAdmin ? (
           <MaintenanceScreen
             settings={maintenance}
             language={language}
@@ -538,18 +549,20 @@ export default function App() {
               exit={{ opacity: 0, y: -20 }}
               transition={{ duration: 0.3 }}
             >
-              <MasterLandingPage
-                onLaunch={handleLaunchFromLanding}
-                onSignIn={handleSignInFromLanding}
-                language={language}
-                onLanguageChange={setLanguage}
-                isLoggedIn={Boolean(SupabaseService.getSession()?.user?.id)}
-                onOpenScenes={() => {
-                  setIsLandingPage(false);
-                  setActiveMainSection('community');
-                  setActiveView('community' as any);
-                }}
-              />
+              <Suspense fallback={<StudioLoadingFallback />}>
+                <MasterLandingPage
+                  onLaunch={handleLaunchFromLanding}
+                  onSignIn={handleSignInFromLanding}
+                  language={language}
+                  onLanguageChange={setLanguage}
+                  isLoggedIn={Boolean(SupabaseService.getSession()?.user?.id)}
+                  onOpenScenes={() => {
+                    setIsLandingPage(false);
+                    setActiveMainSection('community');
+                    setActiveView('community' as any);
+                  }}
+                />
+              </Suspense>
             </motion.div>
           ) : (
             <motion.div
@@ -562,31 +575,12 @@ export default function App() {
               <div>
                 <main className="relative min-h-screen w-full overflow-x-hidden">
                   <ScrollProgressBar />
+                  <Suspense fallback={<StudioLoadingFallback />}>
                   
-                  {/* VIEW: Myanmar Presentation Slides */}
-                  {activeView === 'presentation-slides' && (
-                    <div className="min-h-screen bg-[#fafbfc]">
-                      <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#e0e2e8] px-3 sm:px-6 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => handleNavViewChange('portal')}
-                          className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#f4f5f8] hover:bg-[#e9ebf0] text-zinc-800 text-xs font-semibold border border-zinc-300/80 cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-[15px]">arrow_back</span>
-                          <span>3 Sections</span>
-                        </button>
-                      </div>
-                      <MyanmarPresentationSlides
-                        onNavigateToSection={(targetView) => handleNavViewChange(targetView)}
-                      />
-                    </div>
-                  )}
-
-                  {/* SECTION 0: Portal Entry Hub (3 Animated Buttons) */}
-                  {activeView !== 'presentation-slides' && activeMainSection === 'portal' && (
+                  {/* SECTION 0: Portal Entry Hub */}
+                  {activeMainSection === 'portal' && (
                     <MainPortalHub
                       onSelectSection={handleSelectMainSection}
-                      onOpenSlides={() => setActiveView('presentation-slides')}
                       currentUser={currentUser}
                       onOpenProfile={() => setIsUserDashboardOpen(true)}
                       onOpenLanding={() => setIsLandingPage(true)}
@@ -598,108 +592,100 @@ export default function App() {
                   )}
 
             {/* SECTION 1: Video Prompt Studio */}
-            {activeView !== 'presentation-slides' && activeView !== 'scenes-550' && activeMainSection === 'video-prompt' && (
-              <VideoPromptStudio
-                onBackToMatrix={() => {
-                  setActiveMainSection('detail-burmese');
-                  setDetailBurmeseRoom('prompt-builder');
-                  setActiveView('prompt-builder');
-                }}
-                onBackToPortal={() => {
-                  setActiveMainSection('portal');
-                  setActiveView('portal');
-                }}
-              />
+            {activeView !== 'scenes-550' && activeMainSection === 'video-prompt' && (
+              <div className="bb-theme-scope">
+                <VideoPromptStudio
+                  onBackToMatrix={() => {
+                    setActiveMainSection('detail-burmese');
+                    setDetailBurmeseRoom('prompt-builder');
+                    setActiveView('prompt-builder');
+                  }}
+                  onBackToPortal={() => {
+                    setActiveMainSection('portal');
+                    setActiveView('portal');
+                  }}
+                />
+              </div>
             )}
 
             {/* SECTION 2: Photo Prompt Studio */}
-            {activeView !== 'presentation-slides' && activeView !== 'scenes-550' && activeMainSection === 'photo-prompt' && (
-              <PhotoPromptStudio
-                initialPrompt={photoStudioInitialPrompt}
-                initialRatio={photoStudioInitialRatio}
-                initialRefPhoto={photoStudioInitialRefPhoto}
-                initialRefPhotos={photoStudioInitialRefPhotos}
-                initialChosenOptions={photoStudioChosenOptions}
-                onNavigateView={(view, photo) => {
-                  if (photo) setPhotoToTextImage(photo);
-                  handleNavViewChange(view);
-                }}
-                onBackToMatrix={() => {
-                  setActiveMainSection('detail-burmese');
-                  setDetailBurmeseRoom('prompt-builder');
-                  setActiveView('prompt-builder');
-                }}
-                onBackToPortal={() => {
-                  setActiveMainSection('portal');
-                  setActiveView('portal');
-                }}
-                onOpenProfile={() => setIsUserDashboardOpen(true)}
-              />
+            {activeView !== 'scenes-550' && activeMainSection === 'photo-prompt' && (
+              <div className="bb-theme-scope">
+                <PhotoPromptStudio
+                  initialPrompt={photoStudioInitialPrompt}
+                  initialRatio={photoStudioInitialRatio}
+                  initialRefPhoto={photoStudioInitialRefPhoto}
+                  initialRefPhotos={photoStudioInitialRefPhotos}
+                  initialChosenOptions={photoStudioChosenOptions}
+                  onNavigateView={(view, photo) => {
+                    if (photo) setPhotoToTextImage(photo);
+                    handleNavViewChange(view);
+                  }}
+                  onBackToMatrix={() => {
+                    setActiveMainSection('detail-burmese');
+                    setDetailBurmeseRoom('prompt-builder');
+                    setActiveView('prompt-builder');
+                  }}
+                  onBackToPortal={() => {
+                    setActiveMainSection('portal');
+                    setActiveView('portal');
+                  }}
+                  onOpenProfile={() => setIsUserDashboardOpen(true)}
+                />
+              </div>
             )}
 
-            {/* SECTION 3: Detail Burmese (8-Room Studio Suite & Prompt Utilities) */}
-            {activeView !== 'presentation-slides' && activeView !== 'scenes-550' && activeMainSection === 'detail-burmese' && (
-              <DetailBurmeseHub
-                language={language}
-                engine={engine}
-                onEngineChange={setEngine}
-                selection={selection}
-                onUpdateSelection={handleUpdateSelection}
-                onResetAll={handleResetAll}
-                onGeneratePrompt={handleGeneratePrompt}
-                isGenerating={isGenerating}
-                onSavePrompt={handleSavePrompt}
-                savedPrompts={savedPrompts}
-                onDeleteSavedPrompt={handleDeleteSavedPrompt}
-                onClearAllSaved={handleClearAllSaved}
-                onLoadPromptToMatrix={handleLoadPromptToMatrix}
-                onSendToPhotoStudio={handleSendToPhotoPromptStudio}
+            {/* SECTION 3: Clean 4-Step Burmese Prompt Studio */}
+            {activeView !== 'scenes-550' && activeMainSection === 'detail-burmese' && (
+              <BurmesePromptStudio4Step
                 onBackToPortal={() => {
                   setActiveMainSection('portal');
                   setActiveView('portal');
                 }}
-                onOpenProfile={() => setIsUserDashboardOpen(true)}
-                initialRoom={detailBurmeseRoom}
+                onSendToPhotoStudio={handleSendToPhotoPromptStudio}
+                savedPrompts={savedPrompts}
+                onSavePrompt={handleSavePrompt}
+                onDeleteSavedPrompt={handleDeleteSavedPrompt}
               />
             )}
 
             {/* SECTION 4: Community Showcase & 1-Click Prompt Remix & 550+ Scenes */}
-            {activeView !== 'presentation-slides' && activeMainSection === 'community' && (
-              <CommunityShowcaseHub
-                language={language}
-                initialTab="scenes-550"
-                onBackToPortal={() => {
-                  setActiveMainSection('portal');
-                  setActiveView('portal');
-                }}
-                onRemixToPhotoStudio={(prompt, ratio, bgImage, extraOptions) => {
-                  handleSendToPhotoPromptStudio(prompt, {
-                    ratio: ratio || '16:9',
-                    referencePhoto: bgImage || null,
-                    referencePhotos: extraOptions?.referencePhotos || (bgImage ? [{ url: bgImage, name: 'Scene Location Plate', role: 'background' }] : []),
-                    chosenOptions: extraOptions?.chosenOptions || []
-                  });
-                  setActiveMainSection('photo-prompt');
-                  setActiveView('photo-prompt-studio');
-                }}
-                onRemixToMatrix={(prompt) => {
-                  handleLoadPromptToMatrix(prompt);
-                  setActiveMainSection('detail-burmese');
-                  setDetailBurmeseRoom('prompt-builder');
-                  setActiveView('prompt-builder');
-                }}
-              />
+            {activeMainSection === 'community' && (
+              <div className="bb-theme-scope">
+                <CommunityShowcaseHub
+                  language={language}
+                  initialTab="scenes-550"
+                  onBackToPortal={() => {
+                    setActiveMainSection('portal');
+                    setActiveView('portal');
+                  }}
+                  onRemixToPhotoStudio={(prompt, ratio, bgImage, extraOptions) => {
+                    handleSendToPhotoPromptStudio(prompt, {
+                      ratio: ratio || '16:9',
+                      referencePhoto: bgImage || null,
+                      referencePhotos: extraOptions?.referencePhotos || (bgImage ? [{ url: bgImage, name: 'Scene Location Plate', role: 'background' }] : []),
+                      chosenOptions: extraOptions?.chosenOptions || []
+                    });
+                    setActiveMainSection('photo-prompt');
+                    setActiveView('photo-prompt-studio');
+                  }}
+                  onRemixToMatrix={(prompt) => {
+                    handleLoadPromptToMatrix(prompt);
+                    setActiveMainSection('detail-burmese');
+                    setDetailBurmeseRoom('prompt-builder');
+                    setActiveView('prompt-builder');
+                  }}
+                />
+              </div>
             )}
 
-            {/* SECTION 5: Online Shop Product Studio */}
-            {activeView !== 'presentation-slides' && activeMainSection === 'product-studio' && (
-              <OnlineShopProductStudio
+            {/* SECTION 5: Minimal 1-Step Product Ad Studio */}
+            {activeMainSection === 'product-studio' && (
+              <ProductAdStudioSimple
                 onBackToPortal={() => {
                   setActiveMainSection('portal');
                   setActiveView('portal');
                 }}
-                onNavigateToSection={handleSelectMainSection}
-                onOpenProfile={() => setIsUserDashboardOpen(true)}
                 onNavigateToPhotoStudio={(prompt, photo) => {
                   setPhotoStudioInitialPrompt(prompt);
                   if (photo) setPhotoStudioInitialRefPhoto(photo);
@@ -709,23 +695,25 @@ export default function App() {
               />
             )}
 
-            {/* SECTION 7: Secure Guarded Admin Console Hub */}
-            {activeMainSection === 'admin' && (
-              <AdminPanelHub
-                language={language}
-                onLanguageChange={setLanguage}
-                onBackToApp={() => {
+            {/* SECTION 6: Dedicated 1-Section Wedding Couple Studio (Zero Popups) */}
+            {activeMainSection === 'wedding-studio' && (
+              <WeddingStudioView
+                onBackToPortal={() => {
                   setActiveMainSection('portal');
                   setActiveView('portal');
-                  if (typeof window !== 'undefined' && window.location.hash === '#admin') {
-                    window.history.replaceState(null, '', window.location.pathname);
-                  }
                 }}
-                currentUser={currentUser}
+                onOpenProfile={() => setIsUserDashboardOpen(true)}
+                onOpenPhotoStudio={(prompt, photo) => {
+                  if (prompt) setPhotoStudioInitialPrompt(prompt);
+                  if (photo) setPhotoStudioInitialRefPhoto(photo);
+                  setActiveMainSection('photo-prompt');
+                  setActiveView('photo-prompt-studio');
+                }}
               />
             )}
 
-          </main>
+                  </Suspense>
+                </main>
         </div>
       </motion.div>
     )}
@@ -734,36 +722,48 @@ export default function App() {
 
         {/* User Dashboard Modal */}
         {isUserDashboardOpen && (
-          <UserDashboardModal
-            isOpen={isUserDashboardOpen}
-            onClose={() => setIsUserDashboardOpen(false)}
-            currentUser={currentUser}
-            onUserUpdate={setCurrentUser}
-            language={language}
-            onSelectPromptToUse={handleLoadPromptToMatrix}
-          />
+          <Suspense fallback={null}>
+            <div className="bb-theme-scope min-h-0">
+              <UserDashboardModal
+                isOpen={isUserDashboardOpen}
+                onClose={() => setIsUserDashboardOpen(false)}
+                currentUser={currentUser}
+                onUserUpdate={setCurrentUser}
+                language={language}
+                onSelectPromptToUse={handleLoadPromptToMatrix}
+              />
+            </div>
+          </Suspense>
         )}
 
-        {/* Production-Grade Dark Cyberpunk Auth Suite Modal */}
-        <AuthPage
-          isOpen={isAuthModalOpen}
-          onClose={() => setIsAuthModalOpen(false)}
-          initialMode={authModalMode}
-          targetSection={authTargetSection}
-          language={language}
-          onLanguageChange={setLanguage}
-          onAuthSuccess={handleAuthSuccess}
-        />
+        {/* Production-Grade Auth Suite Modal */}
+        {isAuthModalOpen && (
+          <Suspense fallback={null}>
+            <AuthPage
+              isOpen={isAuthModalOpen}
+              onClose={() => setIsAuthModalOpen(false)}
+              initialMode={authModalMode}
+              targetSection={authTargetSection}
+              language={language}
+              onLanguageChange={setLanguage}
+              onAuthSuccess={handleAuthSuccess}
+            />
+          </Suspense>
+        )}
 
         {/* User Credit Top-Up & Payment Processing Modal */}
-        <TopupCreditModal
-          isOpen={isGlobalTopupOpen}
-          onClose={() => setIsGlobalTopupOpen(false)}
-          language={language}
-          currentUser={currentUser}
-          onUserUpdate={setCurrentUser}
-          initialPackageId={globalTopupPkgId}
-        />
+        {isGlobalTopupOpen && (
+          <Suspense fallback={null}>
+            <TopupCreditModal
+              isOpen={isGlobalTopupOpen}
+              onClose={() => setIsGlobalTopupOpen(false)}
+              language={language}
+              currentUser={currentUser}
+              onUserUpdate={setCurrentUser}
+              initialPackageId={globalTopupPkgId}
+            />
+          </Suspense>
+        )}
 
         {/* PWA Mobile Native Installation Prompt */}
         <PWAInstallPrompt />

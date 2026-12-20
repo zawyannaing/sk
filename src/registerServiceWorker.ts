@@ -1,9 +1,28 @@
 /**
  * Progressive Web App (PWA) Service Worker Registration Handler
+ * Automatically unregisters stale service workers on localhost so UI updates appear immediately.
  */
 
 export function registerPWA() {
   if (typeof window === 'undefined' || !('serviceWorker' in navigator)) {
+    return;
+  }
+
+  const isLocalhost =
+    window.location.hostname === 'localhost' ||
+    window.location.hostname === '127.0.0.1';
+
+  if (isLocalhost) {
+    navigator.serviceWorker.getRegistrations().then(registrations => {
+      for (const reg of registrations) {
+        reg.unregister();
+      }
+    });
+    if ('caches' in window) {
+      caches.keys().then(keys => {
+        keys.forEach(k => caches.delete(k));
+      });
+    }
     return;
   }
 
@@ -13,7 +32,6 @@ export function registerPWA() {
       .then(registration => {
         console.log('[PWA] Service Worker registered with scope:', registration.scope);
 
-        // Check for updates
         registration.addEventListener('updatefound', () => {
           const installingWorker = registration.installing;
           if (installingWorker) {

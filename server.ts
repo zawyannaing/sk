@@ -17,10 +17,52 @@ import { handleGenerateProductAd, handleGenerateMarketingCopy } from "./src/serv
 dotenv.config();
 
 const app = express();
+app.set("trust proxy", 1);
+const IS_PROD = process.env.NODE_ENV === "production";
+const DEBUG_LOGS = String(process.env.DEBUG || "").toLowerCase() === "true";
 const PORT = Number(process.env.PORT) || 3001;
 
-app.use(express.json({ limit: "100mb" }));
-app.use(express.urlencoded({ limit: "100mb", extended: true }));
+function safeErrorMessage(err: any, fallback: string): string {
+  if (IS_PROD) return fallback;
+  const msg = typeof err?.message === "string" ? err.message.trim() : "";
+  return msg || fallback;
+}
+
+// Scoped body limits: 30mb only for image-carrying routes, 2mb default everywhere else
+const LARGE_IMAGE_BODY_PATHS = new Set([
+  "/api/process-image",
+  "/api/v1/process-image",
+  "/api/editor/inpaint",
+  "/api/editor/auto-enhance-prompt",
+  "/api/generate-prompt",
+  "/api/generate-image",
+  "/api/photo-to-text",
+  "/api/analyze-image",
+  "/api/generate-video-prompt",
+  "/api/generate-photo-prompt",
+  "/api/burmese-studio/compose-blueprint",
+  "/api/wedding/analyze-template-lighting",
+  "/api/photo-studio/generate-image",
+  "/api/shop-studio/generate-campaign",
+  "/api/ai/skin-retouch",
+  "/api/ai/virtual-makeup",
+  "/api/ai/hair-transform",
+  "/api/generate-ad",
+  "/api/generate-video"
+]);
+const jsonDefault = express.json({ limit: "2mb" });
+const jsonLarge = express.json({ limit: "30mb" });
+const urlencodedDefault = express.urlencoded({ limit: "2mb", extended: true });
+const urlencodedLarge = express.urlencoded({ limit: "30mb", extended: true });
+
+app.use((req, res, next) => {
+  const parser = LARGE_IMAGE_BODY_PATHS.has(req.path) ? jsonLarge : jsonDefault;
+  return parser(req, res, next);
+});
+app.use((req, res, next) => {
+  const parser = LARGE_IMAGE_BODY_PATHS.has(req.path) ? urlencodedLarge : urlencodedDefault;
+  return parser(req, res, next);
+});
 
 // Standard HTTP Security Headers
 app.use((_req, res, next) => {
@@ -31,67 +73,78 @@ app.use((_req, res, next) => {
   next();
 });
 
-// Global CORS Middleware
-const allowedOrigins = process.env.ALLOWED_ORIGINS
-  ? process.env.ALLOWED_ORIGINS.split(",").map((s) => s.trim())
-  : null;
+// Strict CORS Middleware (only allow configured origins + localhost dev; never reflect arbitrary origins with credentials)
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
+  .split(",")
+  .map((s) => s.trim())
+  .filter(Boolean);
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
-  if (allowedOrigins) {
-    if (origin && allowedOrigins.includes(origin)) {
-      res.header("Access-Control-Allow-Origin", origin);
-    }
-  } else {
-    res.header("Access-Control-Allow-Origin", origin || "*");
+  const isLocalOrigin =
+    typeof origin === "string" &&
+    /^https?:\/\/([a-z0-9-]+\.)?localhost(:\d+)?$/i.test(origin);
+  const isAllowed = Boolean(origin && (allowedOrigins.includes(origin) || (!IS_PROD && isLocalOrigin)));
+
+  if (origin && isAllowed) {
+    res.header("Access-Control-Allow-Origin", origin);
+    res.header("Access-Control-Allow-Credentials", "true");
+    res.header("Vary", "Origin");
   }
-  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
-  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, apikey");
+  res.header("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
+  res.header("Access-Control-Allow-Headers", "Origin, X-Requested-With, Content-Type, Accept, Authorization, apikey, x-openrouter-key");
   if (req.method === "OPTIONS") {
-    return res.sendStatus(200);
+    return res.sendStatus(isAllowed || !origin ? 204 : 403);
   }
   next();
 });
 
-// Lightweight in-memory rate limiter for compute-heavy & sensitive routes
+// Bounded in-memory rate limiter for compute-heavy & sensitive routes
 const rateLimitMap = new Map<string, { count: number; resetAt: number }>();
+const MAX_RATE_LIMIT_KEYS = 10_000;
 
 function getClientIp(req: express.Request): string {
   try {
-    const fwd = req.headers["x-forwarded-for"];
-    if (typeof fwd === "string") return fwd.split(",")[0].trim();
-    if (Array.isArray(fwd) && fwd.length > 0) return fwd[0].trim();
-    if (req.socket && typeof req.socket.remoteAddress === "string") return req.socket.remoteAddress;
-    return "127.0.0.1";
+    return req.ip || req.socket?.remoteAddress || "127.0.0.1";
   } catch {
     return "127.0.0.1";
   }
 }
 
+function checkRateLimit(scope: string, ip: string, maxRequests: number, windowMs: number): { allowed: boolean; retryAfterSec: number } {
+  const key = `${scope}:${ip}`;
+  const now = Date.now();
+  const entry = rateLimitMap.get(key);
+
+  if (!entry || now > entry.resetAt) {
+    if (rateLimitMap.size >= MAX_RATE_LIMIT_KEYS) {
+      const oldestKey = rateLimitMap.keys().next().value;
+      if (oldestKey) rateLimitMap.delete(oldestKey);
+    }
+    rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (entry.count >= maxRequests) {
+    return { allowed: false, retryAfterSec: Math.max(1, Math.ceil((entry.resetAt - now) / 1000)) };
+  }
+
+  entry.count++;
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function createRateLimiter(maxRequests: number, windowMs: number) {
   return (req: express.Request, res: express.Response, next: express.NextFunction) => {
-    const rawIp = getClientIp(req);
-    const key = `${req.path}:${rawIp}`;
-    const now = Date.now();
-    const entry = rateLimitMap.get(key);
-
-    if (!entry || now > entry.resetAt) {
-      rateLimitMap.set(key, { count: 1, resetAt: now + windowMs });
-      return next();
-    }
-
-    if (entry.count >= maxRequests) {
-      const retryAfterSec = Math.ceil((entry.resetAt - now) / 1000);
-      res.setHeader("Retry-After", String(retryAfterSec));
+    const resCheck = checkRateLimit(req.path, getClientIp(req), maxRequests, windowMs);
+    if (!resCheck.allowed) {
+      res.setHeader("Retry-After", String(resCheck.retryAfterSec));
       return res.status(429).json({
         success: false,
         status: "error",
         error: "Too many requests. Please slow down.",
-        retry_after_seconds: retryAfterSec
+        retry_after_seconds: resCheck.retryAfterSec
       });
     }
-
-    entry.count++;
     next();
   };
 }
@@ -104,7 +157,10 @@ setInterval(() => {
   }
 }, 300000).unref();
 
-// Helper to resolve local files (e.g. /scenes/...) into base64 data URLs for OpenRouter/Gemini APIs
+const PUBLIC_ROOT_DIR = path.resolve(process.cwd(), "public");
+const ALLOWED_LOCAL_IMAGE_EXTS = new Set([".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif"]);
+
+// Safe helper to resolve local public/ image files (e.g. /scenes/..., /templates/...) into base64 data URLs
 function resolveImageToDataOrWebUrl(u: any): string | null {
   if (!u || typeof u !== "string") return null;
   const trimmed = u.trim();
@@ -112,15 +168,34 @@ function resolveImageToDataOrWebUrl(u: any): string | null {
     return trimmed;
   }
   if (trimmed.startsWith("/")) {
-    const localPath = path.join(process.cwd(), "public", trimmed.slice(1));
-    if (fs.existsSync(localPath)) {
+    const cleanRel = trimmed.replace(/^\/+/, "").split(/[?#]/)[0];
+    if (!cleanRel || cleanRel.includes("\0")) return null;
+    const candidatePath = path.resolve(PUBLIC_ROOT_DIR, cleanRel);
+    if (!candidatePath.startsWith(PUBLIC_ROOT_DIR + path.sep)) {
+      console.warn(`[resolveImageToDataOrWebUrl] Blocked path traversal attempt: ${trimmed}`);
+      return null;
+    }
+    const ext = path.extname(candidatePath).toLowerCase();
+    if (!ALLOWED_LOCAL_IMAGE_EXTS.has(ext)) {
+      return null;
+    }
+    if (fs.existsSync(candidatePath)) {
       try {
-        const fileBuffer = fs.readFileSync(localPath);
-        const ext = path.extname(localPath).toLowerCase().replace(".", "");
-        const mime = ext === "png" ? "image/png" : ext === "webp" ? "image/webp" : "image/jpeg";
+        const realPath = fs.realpathSync(candidatePath);
+        const realRoot = fs.realpathSync(PUBLIC_ROOT_DIR);
+        if (!realPath.startsWith(realRoot + path.sep)) {
+          console.warn(`[resolveImageToDataOrWebUrl] Blocked symlink escape: ${trimmed}`);
+          return null;
+        }
+        const fileBuffer = fs.readFileSync(realPath);
+        const mime =
+          ext === ".png" ? "image/png" :
+          ext === ".webp" ? "image/webp" :
+          ext === ".gif" ? "image/gif" :
+          ext === ".avif" ? "image/avif" : "image/jpeg";
         return `data:${mime};base64,${fileBuffer.toString("base64")}`;
       } catch (err) {
-        console.warn(`[resolveImageToDataOrWebUrl] Failed reading local file ${localPath}:`, err);
+        console.warn(`[resolveImageToDataOrWebUrl] Failed reading local file ${candidatePath}:`, err);
       }
     }
   }
@@ -165,6 +240,241 @@ const getGeminiClient = () => {
     }
   });
 };
+
+// =========================================================================
+// Central Hub (:4000) Live Key Sync, Maintenance Mode & Shared Credit Guard
+// =========================================================================
+const CENTRAL_HUB_INTERNAL_URL = (process.env.CENTRAL_HUB_INTERNAL_URL || "http://127.0.0.1:4000").replace(/\/$/, "");
+
+let cachedCentralSettings: {
+  data: {
+    image1kCost: number;
+    image2kCost: number;
+    requireCentralAuth: boolean;
+    maintenanceMode: boolean;
+    maintenanceMessage: string;
+  };
+  expiresAt: number;
+} = {
+  data: {
+    image1kCost: 5,
+    image2kCost: 10,
+    requireCentralAuth: String(process.env.REQUIRE_CENTRAL_AUTH || "").toLowerCase() === "true",
+    maintenanceMode: false,
+    maintenanceMessage: ""
+  },
+  expiresAt: 0
+};
+
+let centralSecretsLastSync = 0;
+
+async function syncCentralSecretsIfNeeded(): Promise<void> {
+  const now = Date.now();
+  if (now - centralSecretsLastSync < 15_000) return;
+  centralSecretsLastSync = now;
+  try {
+    const r = await fetch(`${CENTRAL_HUB_INTERNAL_URL}/api/internal/secrets`, {
+      signal: AbortSignal.timeout(1200)
+    });
+    if (!r.ok) return;
+    const d: any = await r.json();
+    const s = d?.secrets;
+    if (!s || typeof s !== "object") return;
+    const map: Record<string, string> = {
+      gemini_api_key: "GEMINI_API_KEY",
+      openrouter_api_key: "OPENROUTER_API_KEY",
+      fal_api_key: "FAL_KEY",
+      fal_key: "FAL_KEY",
+      elevenlabs_api_key: "ELEVENLABS_API_KEY",
+      hf_credentials: "HF_CREDENTIALS"
+    };
+    for (const [secretKey, envName] of Object.entries(map)) {
+      if (typeof s[secretKey] === "string" && s[secretKey].trim()) {
+        process.env[envName] = s[secretKey].trim();
+      }
+    }
+  } catch {
+    // Central Hub offline -> keep existing process.env keys
+  }
+}
+
+async function getCentralPublicSettings() {
+  const now = Date.now();
+  if (now < cachedCentralSettings.expiresAt) return cachedCentralSettings.data;
+  try {
+    const r = await fetch(`${CENTRAL_HUB_INTERNAL_URL}/api/public/settings`, {
+      signal: AbortSignal.timeout(1200)
+    });
+    if (r.ok) {
+      const d: any = await r.json();
+      if (d?.settings) {
+        cachedCentralSettings = {
+          data: {
+            image1kCost: typeof d.settings.image1kCost === "number" ? d.settings.image1kCost : 5,
+            image2kCost: typeof d.settings.image2kCost === "number" ? d.settings.image2kCost : 10,
+            requireCentralAuth: Boolean(d.settings.requireCentralAuth),
+            maintenanceMode: Boolean(d.settings.maintenanceMode),
+            maintenanceMessage: String(d.settings.maintenanceMessage || "")
+          },
+          expiresAt: now + 5_000
+        };
+      }
+    }
+  } catch {
+    cachedCentralSettings.expiresAt = now + 3_000;
+  }
+  return cachedCentralSettings.data;
+}
+
+const PAID_AI_ROUTE_RULES: Record<string, { label: string; cost: (s: { image1kCost: number; image2kCost: number }) => number }> = {
+  "/api/generate-image": { label: "Quick Image Generation", cost: s => s.image1kCost },
+  "/api/v1/process-image": { label: "Image Tool Action", cost: s => s.image1kCost },
+  "/api/editor/inpaint": { label: "AI Inpaint Edit", cost: s => s.image1kCost },
+  "/api/burmese-studio/compose-blueprint": { label: "Burmese Studio Composition", cost: s => s.image1kCost },
+  "/api/shop-studio/generate-campaign": { label: "Vision Ad Copy Pack", cost: () => 2 },
+  "/api/shop-studio/polish-copy": { label: "AI Copy Polish / Rewrite", cost: () => 1 },
+  "/api/ai/skin-retouch": { label: "AI Skin Retouch", cost: s => s.image1kCost },
+  "/api/ai/virtual-makeup": { label: "AI Virtual Makeup", cost: s => s.image1kCost },
+  "/api/ai/hair-transform": { label: "AI Hair Transform", cost: s => s.image1kCost },
+  "/api/generate-ad": { label: "Product Ad Generation", cost: s => s.image2kCost },
+  "/api/generate-copy": { label: "Marketing Copywriting", cost: () => 2 },
+  "/api/generate-video": { label: "AI Video Generation", cost: s => s.image2kCost },
+  // Previously unguarded AI helper routes (enforce auth, maintenance mode, and rate limiting)
+  "/api/generate-prompt": { label: "AI Prompt Engineering", cost: () => 0 },
+  "/api/translate-prompt": { label: "Prompt Translation", cost: () => 0 },
+  "/api/photo-to-text": { label: "Photo to Prompt Analysis", cost: () => 0 },
+  "/api/analyze-image": { label: "Image Vision Analysis", cost: () => 0 },
+  "/api/generate-video-prompt": { label: "Video Prompt Generation", cost: () => 0 },
+  "/api/generate-photo-prompt": { label: "Photo Prompt Generation", cost: () => 0 },
+  "/api/editor/auto-enhance-prompt": { label: "Auto-Enhance Edit Prompt", cost: () => 0 },
+  "/api/wedding/analyze-template-lighting": { label: "Template Lighting Analysis", cost: () => 0 }
+};
+
+async function refundReservedCredits(incomingCookie: string, amount: number, reason: string) {
+  if (!incomingCookie || amount <= 0) return;
+  try {
+    await fetch(`${CENTRAL_HUB_INTERNAL_URL}/api/internal/credits/refund`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", cookie: incomingCookie },
+      body: JSON.stringify({
+        amount,
+        appSource: "image-studio",
+        reason: `Refund: ${reason}`.slice(0, 140)
+      }),
+      signal: AbortSignal.timeout(3000)
+    });
+  } catch {
+    // best-effort refund
+  }
+}
+
+app.use((req, res, next) => {
+  if (req.method !== "POST" || !req.path.startsWith("/api/")) return next();
+
+  Promise.resolve().then(async () => {
+    await syncCentralSecretsIfNeeded();
+
+    const isPhotoStudio = req.path === "/api/photo-studio/generate-image";
+    const rule = PAID_AI_ROUTE_RULES[req.path];
+    if (!isPhotoStudio && !rule) return next();
+
+    // Enforce per-IP AI rate limit across all AI routes
+    const rl = checkRateLimit("ai-api", getClientIp(req), 60, 60_000);
+    if (!rl.allowed) {
+      res.setHeader("Retry-After", String(rl.retryAfterSec));
+      return res.status(429).json({
+        success: false,
+        error: "Too many AI requests. Please wait a moment and try again.",
+        retry_after_seconds: rl.retryAfterSec
+      });
+    }
+
+    const settings = await getCentralPublicSettings();
+    if (settings.maintenanceMode) {
+      return res.status(503).json({
+        success: false,
+        maintenance: true,
+        error: settings.maintenanceMessage || "Show Care Studio is temporarily in maintenance mode. Please try again shortly."
+      });
+    }
+
+    // /api/photo-studio/generate-image handles its own multi-count 1K/2K/Pro reserve-then-refund billing
+    if (isPhotoStudio || !rule) return next();
+
+    const incomingCookie = String(req.headers.cookie || "");
+    const hasCentralSession = incomingCookie.includes("showcare_sso=");
+    if (!hasCentralSession && !settings.requireCentralAuth) return next();
+
+    const creditCost = Math.max(0, Math.floor(rule.cost(settings)));
+    try {
+      const meRes = await fetch(`${CENTRAL_HUB_INTERNAL_URL}/api/auth/me`, {
+        headers: { cookie: incomingCookie },
+        signal: AbortSignal.timeout(2500)
+      });
+      if (meRes.ok) {
+        const meData: any = await meRes.json();
+        if (settings.requireCentralAuth && !meData?.authenticated) {
+          return res.status(401).json({
+            success: false,
+            error: "Please sign in to your Show Care account before running AI tools."
+          });
+        }
+        if (meData?.authenticated && creditCost > 0) {
+          // Atomic upfront reserve to prevent concurrent double-spend (TOCTOU)
+          const reserveRes = await fetch(`${CENTRAL_HUB_INTERNAL_URL}/api/credits/deduct`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", cookie: incomingCookie },
+            body: JSON.stringify({
+              amount: creditCost,
+              appSource: "image-studio",
+              reason: rule.label
+            }),
+            signal: AbortSignal.timeout(3000)
+          });
+          if (reserveRes.status === 402) {
+            const errData: any = await reserveRes.json().catch(() => ({}));
+            return res.status(402).json({
+              success: false,
+              code: "INSUFFICIENT_CREDITS",
+              credits: errData?.credits ?? meData?.user?.credits ?? 0,
+              error: errData?.error || `Not enough credits (need ${creditCost} cr).`
+            });
+          }
+          if (reserveRes.ok) {
+            let settled = false;
+            const origJson = res.json.bind(res);
+            res.json = ((body: any) => {
+              const isSuccess =
+                res.statusCode < 400 &&
+                body &&
+                body.success !== false &&
+                body.status !== "error";
+              if (!settled) {
+                settled = true;
+                if (!isSuccess) {
+                  void refundReservedCredits(incomingCookie, creditCost, rule.label);
+                }
+              }
+              return origJson(body);
+            }) as typeof res.json;
+
+            res.on("close", () => {
+              if (!settled && (!res.writableEnded || res.statusCode >= 400)) {
+                settled = true;
+                void refundReservedCredits(incomingCookie, creditCost, `${rule.label} (aborted)`);
+              }
+            });
+          }
+        }
+      }
+    } catch {
+      if (settings.requireCentralAuth) {
+        return res.status(503).json({ success: false, error: "Central Auth Hub (:4000) is unavailable." });
+      }
+    }
+    return next();
+  }).catch(next);
+});
 
 // Health Check API
 app.get("/api/health", (req, res) => {
@@ -218,7 +528,7 @@ app.post("/api/process-image", async (req, res) => {
     return res.json({ success: true, dataUrl: fallbackDataUrl });
   } catch (error: any) {
     console.error("Server /api/process-image error:", error);
-    return res.status(500).json({ success: false, error: error?.message || "Image processing failed" });
+    return res.status(500).json({ success: false, error: safeErrorMessage(error, "Image processing failed. Please try another photo.") });
   }
 });
 
@@ -542,20 +852,23 @@ app.post("/api/v1/process-image", createRateLimiter(120, 60000), async (req, res
   const effectiveSourceFace = source_face_url || source_face_image;
   const effectiveTarget = target_image_url || target_image || effectiveImageUrl;
 
-  // First check if a dedicated Python FastAPI service is running on port 8000
-  try {
-    const fastApiResponse = await fetch("http://127.0.0.1:8000/api/v1/process-image", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(req.body),
-      signal: AbortSignal.timeout(1500)
-    });
-    if (fastApiResponse.ok) {
-      const data = await fastApiResponse.json();
-      return res.json(data);
+  // Optional dedicated Python FastAPI service (only called when FASTAPI_IMAGE_URL is explicitly configured)
+  const fastApiBase = (process.env.FASTAPI_IMAGE_URL || "").trim().replace(/\/$/, "");
+  if (fastApiBase) {
+    try {
+      const fastApiResponse = await fetch(`${fastApiBase}/api/v1/process-image`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(req.body),
+        signal: AbortSignal.timeout(2500)
+      });
+      if (fastApiResponse.ok) {
+        const data = await fastApiResponse.json();
+        return res.json(data);
+      }
+    } catch {
+      // Fall through to internal TypeScript Computer Vision agent
     }
-  } catch {
-    // Fall through to internal TypeScript Computer Vision agent
   }
 
   // Strict Validation Rules according to System Message
@@ -796,25 +1109,21 @@ Inspect the attached image carefully and respond in STRICT JSON format:
       } catch {}
     }
 
-    // 5. High-Reliability Free Fallback (FLUX Realism with exact prompt directives)
     if (!outUrl) {
-      try {
-        const isTextRequest = /(?:add|put|place|insert|write|render|with)\s+(?:a\s+)?(?:text|typography|words?|lettering|title|logo\s+text|slogan|caption|name)/i.test(effectiveEditPrompt) || /["'][^"']+["']/.test(effectiveEditPrompt);
-        const textFocus = isTextRequest
-          ? `Luxury 3D metallic brushed gold embossed typography matching scene lighting, raytraced reflections on dark glossy floor, ${effectiveEditPrompt}`
-          : `High-end graphic design and photo edit: ${effectiveEditPrompt}, tack-sharp 8k resolution, photorealistic studio quality, identical aesthetic lighting`;
-        const polImgs = pollinationsImages(
-          textFocus,
-          "1:1",
-          1,
-          "flux-realism"
-        );
-        if (polImgs && polImgs[0]) outUrl = polImgs[0];
-      } catch {}
-    }
-
-    if (!outUrl) {
-      outUrl = effectiveImageUrl;
+      return res.status(402).json({
+        status: "error",
+        action: "edit_image",
+        edit_mode: mode,
+        pipeline: "Image-Edit",
+        pipeline_used: "Unavailable",
+        output_image_url: null,
+        result_image_url: null,
+        multi_view_urls: null,
+        metadata: { execution_time_ms: Date.now() - startTime, parameters_applied: {} },
+        execution_time_ms: Date.now() - startTime,
+        message: "Image Edit requires OpenRouter image credits ($1+ balance) or FAL_KEY in .env. No random fallback was generated.",
+        error_message: "Image Edit requires OpenRouter image credits ($1+ balance) or FAL_KEY in .env."
+      });
     }
 
     const elapsed = Date.now() - startTime;
@@ -913,9 +1222,20 @@ Inspect the attached image carefully and respond in STRICT JSON format:
       }
     }
 
-    // 3. Fallback: User Image
     if (!outUrl) {
-      outUrl = effectiveImageUrl;
+      return res.status(402).json({
+        status: "error",
+        action: "upscale",
+        pipeline: `Real-ESRGAN-x${scale}`,
+        pipeline_used: "Unavailable",
+        output_image_url: null,
+        result_image_url: null,
+        multi_view_urls: null,
+        metadata: { execution_time_ms: Date.now() - startTime, parameters_applied: {} },
+        execution_time_ms: Date.now() - startTime,
+        message: "4K Upscale requires FAL_KEY in .env (recommended) or OpenRouter image credits ($1+ balance).",
+        error_message: "4K Upscale requires FAL_KEY in .env or OpenRouter image credits ($1+ balance)."
+      });
     }
 
     const elapsed = Date.now() - startTime;
@@ -1073,10 +1393,6 @@ Resolution & Optics: 8K UHD, natural 85mm f/1.8 photographic depth-of-field boke
           console.log("[change_background] Trying ByteDance Seedream 5.0 Pro...");
           orImgs = await generateWithOpenRouter(photorealCompositePrompt, ar, 1, "bytedance/seedream-5-pro", effectiveImageUrl, refs.map(r => r.url), refs);
         }
-        if (!orImgs || orImgs.length === 0) {
-          console.log("[change_background] Trying openrouter/auto...");
-          orImgs = await generateWithOpenRouter(photorealCompositePrompt, ar, 1, "openrouter/auto", effectiveImageUrl, refs.map(r => r.url), refs);
-        }
         if (orImgs && orImgs[0] && (orImgs[0].startsWith("data:image") || orImgs[0].startsWith("http"))) {
           outUrl = orImgs[0];
           pipelineEngineUsed = "Nano-Banana-2 + VLM-Relighting";
@@ -1086,15 +1402,26 @@ Resolution & Optics: 8K UHD, natural 85mm f/1.8 photographic depth-of-field boke
       }
     }
 
-    // 2. High-Fidelity Client-side Feathered & Relit Canvas Composite (Instant, 100% Subject Lock, No Stranger, No 402 Error)
+    // 2. High-Fidelity Client-side Feathered & Relit Canvas Composite (only when client explicitly sent one)
     if (!outUrl && composite_result_data_url && composite_result_data_url.startsWith("data:image")) {
       outUrl = composite_result_data_url;
       pipelineEngineUsed = "BiRefNet-AlphaMatte + Canvas-ICLight";
     }
 
-    // 3. Guaranteed Fallback: User Subject image
     if (!outUrl) {
-      outUrl = composite_result_data_url || effectiveImageUrl;
+      return res.status(402).json({
+        status: "error",
+        action: "change_background",
+        pipeline: "BiRefNet + IC-Light",
+        pipeline_used: "Unavailable",
+        output_image_url: null,
+        result_image_url: null,
+        multi_view_urls: null,
+        metadata: { execution_time_ms: Date.now() - startTime, parameters_applied: {} },
+        execution_time_ms: Date.now() - startTime,
+        message: "Background Replace requires FAL_KEY in .env (BiRefNet + IC-Light) or OpenRouter image credits ($1+ balance).",
+        error_message: "Background Replace requires FAL_KEY in .env or OpenRouter image credits ($1+ balance)."
+      });
     }
 
     const elapsed = Date.now() - startTime;
@@ -1220,9 +1547,6 @@ Strict directives: Tack-sharp 8k UHD studio photography, Hasselblad 100MP optica
         if (!orImgs || orImgs.length === 0) {
           orImgs = await generateWithOpenRouter(mvPrompt, "1:1", 1, "google/gemini-3-pro-image", inputImg, [inputImg], [{ url: inputImg, role: "character" }]);
         }
-        if (!orImgs || orImgs.length === 0) {
-          orImgs = await generateWithOpenRouter(mvPrompt, "1:1", 1, "openrouter/auto", inputImg, [inputImg], [{ url: inputImg, role: "character" }]);
-        }
         if (orImgs && orImgs[0]) {
           masterCollage = orImgs[0];
           pipelineEngineUsed = "Zero123Plus-OpenRouterGrid";
@@ -1232,9 +1556,20 @@ Strict directives: Tack-sharp 8k UHD studio photography, Hasselblad 100MP optica
       }
     }
 
-    // 3. Fallback: User input image
     if (!masterCollage) {
-      masterCollage = inputImg;
+      return res.status(402).json({
+        status: "error",
+        action: "multi_view",
+        pipeline: "Zero123Plus-NovelView",
+        pipeline_used: "Unavailable",
+        output_image_url: null,
+        result_image_url: null,
+        multi_view_urls: null,
+        metadata: { execution_time_ms: Date.now() - startTime, parameters_applied: {} },
+        execution_time_ms: Date.now() - startTime,
+        message: "3D Multi-View requires FAL_KEY in .env (SV3D/Zero123++) or OpenRouter image credits ($1+ balance).",
+        error_message: "3D Multi-View requires FAL_KEY in .env or OpenRouter image credits ($1+ balance)."
+      });
     }
 
     const angleUrls: string[] = Array(views).fill(masterCollage);
@@ -1367,9 +1702,6 @@ Preserve natural skin micro-pores and transfer target scene specular highlights 
         if (!orImgs || orImgs.length === 0) {
           orImgs = await generateWithOpenRouter(swapPrompt, "1:1", 1, "google/gemini-3-pro-image", effectiveTarget, refs.map(r => r.url), refs);
         }
-        if (!orImgs || orImgs.length === 0) {
-          orImgs = await generateWithOpenRouter(swapPrompt, "1:1", 1, "openrouter/auto", effectiveTarget, refs.map(r => r.url), refs);
-        }
         if (orImgs && orImgs[0]) {
           outUrl = orImgs[0];
           pipelineEngineUsed = "InsightFace + OpenRouter-Harmonize";
@@ -1407,9 +1739,20 @@ Preserve natural skin micro-pores and transfer target scene specular highlights 
       pipelineEngineUsed = "InsightFace + Reinhard-PoissonMatte";
     }
 
-    // 5. Guaranteed Fallback
     if (!outUrl) {
-      outUrl = composite_result_data_url || effectiveTarget;
+      return res.status(402).json({
+        status: "error",
+        action: "face_swap",
+        pipeline: "InsightFace-ReActor-v1",
+        pipeline_used: "Unavailable",
+        output_image_url: null,
+        result_image_url: null,
+        multi_view_urls: null,
+        metadata: { execution_time_ms: Date.now() - startTime, parameters_applied: {} },
+        execution_time_ms: Date.now() - startTime,
+        message: "Face Swap requires FAL_KEY in .env or OpenRouter image credits ($1+ balance).",
+        error_message: "Face Swap requires FAL_KEY in .env or OpenRouter image credits ($1+ balance)."
+      });
     }
 
     const elapsed = Date.now() - startTime;
@@ -1559,17 +1902,6 @@ Aspect ratio: ${ar}. Strictly output in ${ar} framing.`;
             refs
           );
         }
-        if (!orImgs || orImgs.length === 0) {
-          orImgs = await generateWithOpenRouter(
-            masterVariationPrompt,
-            ar,
-            requestedCount,
-            "openrouter/auto",
-            effectiveImageUrl,
-            refs.map(r => r.url),
-            refs
-          );
-        }
         if (orImgs && orImgs.length > 0) {
           outImgs = orImgs;
           pipelineEngineUsed = "Gemini-Vision-Variations (OpenRouter Pro)";
@@ -1601,26 +1933,21 @@ Aspect ratio: ${ar}. Strictly output in ${ar} framing.`;
       }
     }
 
-    // 3. Fallback: Free FLUX Realism via Pollinations
     if (outImgs.length === 0) {
-      try {
-        const polImgs = pollinationsImages(
-          `${masterVariationPrompt}, 8k raw photo, photorealistic masterwork`,
-          ar,
-          requestedCount,
-          "flux",
-          resTier
-        );
-        if (polImgs && polImgs.length > 0) {
-          outImgs = polImgs;
-          pipelineEngineUsed = "FLUX-Realism (Free Variations)";
-        }
-      } catch {}
-    }
-
-    // 4. Guaranteed Fallback
-    if (outImgs.length === 0) {
-      outImgs = [effectiveImageUrl];
+      return res.status(402).json({
+        status: "error",
+        action: "image_variations",
+        pipeline: "ImageVariations-FLUX-Gemini",
+        pipeline_used: "Unavailable",
+        output_image_url: null,
+        result_image_url: null,
+        variations_urls: null,
+        multi_view_urls: null,
+        metadata: { execution_time_ms: Date.now() - startTime, parameters_applied: {} },
+        execution_time_ms: Date.now() - startTime,
+        message: "Image Variations requires OpenRouter image credits ($1+ balance) or FAL_KEY in .env. No random fallback was generated.",
+        error_message: "Image Variations requires OpenRouter image credits ($1+ balance) or FAL_KEY in .env."
+      });
     }
 
     const elapsed = Date.now() - startTime;
@@ -1687,7 +2014,7 @@ app.post("/api/editor/auto-enhance-prompt", async (req, res) => {
       enhanced_prompt: enhanced
     });
   } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || "Auto-enhance failed." });
+    return res.status(500).json({ success: false, error: safeErrorMessage(err, "Could not enhance prompt right now. Please try again.") });
   }
 });
 
@@ -1766,19 +2093,12 @@ app.post("/api/editor/inpaint", async (req, res) => {
     }
   }
 
-  // 3. High-reliability free fallback
   if (!resultImageUrl) {
-    const cleanPrompt = prompt.replace(/[^\x20-\x7E]/g, " ").replace(/\s+/g, " ").trim().slice(0, 240);
-    const polImgs = pollinationsImages(
-      `Seamless inpainting modification: ${cleanPrompt}, photorealistic studio finish, identical lighting`,
-      "1:1",
-      1,
-      "flux-realism"
-    );
-    if (polImgs && polImgs[0]) {
-      resultImageUrl = polImgs[0];
-      pipelineUsed = "Pollinations-FLUX-Inpaint (Free Fallback)";
-    }
+    return res.status(402).json({
+      success: false,
+      status: "error",
+      error: "Area Inpainting requires FAL_KEY in .env (FLUX.1 Dev Inpaint) or OpenRouter image credits ($1+ balance). No random fallback was generated."
+    });
   }
 
   const elapsed = Date.now() - startTime;
@@ -1802,11 +2122,8 @@ app.post("/api/editor/inpaint", async (req, res) => {
 // Prioritizes current active models (gemini-3.8-flash, gemini-3.1-flash-lite)
 const TEXT_MODELS = [
   "gemini-2.5-flash",
-  "gemini-2.0-flash",
-  "gemini-1.5-flash",
-  "gemini-2.5-pro",
-  "gemini-3.8-flash",
-  "gemini-3.1-flash-lite",
+  "gemini-3.1-flash-lite-preview",
+  "gemini-3-flash-preview",
   "gemini-flash-latest"
 ];
 
@@ -1975,6 +2292,153 @@ async function getOpenRouterKeyWithFallback(apiKey: string): Promise<{ ok: boole
 }
 
 // OpenRouter Caller for Multimodal Prompt Engineering
+// =========================================================================
+// VISUAL_DESIGN.md Art Direction & Brand Style Bible Loader (Hot-Reloading)
+// =========================================================================
+type VisualStudioType = "wedding" | "product_ad" | "burmese" | "photo";
+
+let cachedVisualDesignMtime = 0;
+let cachedVisualDesignSections: Record<string, string> = {};
+let cachedBrandPresets: Record<string, string> = {};
+
+function loadVisualDesignFile() {
+  try {
+    const filePath = path.resolve(process.cwd(), "VISUAL_DESIGN.md");
+    if (!fs.existsSync(filePath)) return;
+    const stat = fs.statSync(filePath);
+    if (stat.mtimeMs === cachedVisualDesignMtime && Object.keys(cachedVisualDesignSections).length > 0) {
+      return;
+    }
+    const raw = fs.readFileSync(filePath, "utf-8");
+    const sections: Record<string, string> = {};
+    const parts = raw.split(/^##\s+/m);
+    for (let i = 1; i < parts.length; i++) {
+      const lines = parts[i].split("\n");
+      const key = (lines[0] || "").trim().toUpperCase();
+      const body = lines.slice(1).join("\n").replace(/^---\s*$/gm, "").trim();
+      if (key && body) sections[key] = body;
+    }
+
+    const presets: Record<string, string> = {};
+    if (sections.BRAND_STYLE_PRESETS) {
+      const presetLines = sections.BRAND_STYLE_PRESETS.split("\n");
+      for (const line of presetLines) {
+        const m = line.match(/^\s*-\s*\*\*([a-z0-9_]+)\*\*:\s*(.+)$/i);
+        if (m) presets[m[1].toLowerCase()] = m[2].trim();
+      }
+    }
+
+    cachedVisualDesignSections = sections;
+    cachedBrandPresets = presets;
+    cachedVisualDesignMtime = stat.mtimeMs;
+  } catch (err: any) {
+    console.warn("[VISUAL_DESIGN.md] Could not load visual spec:", err?.message || err);
+  }
+}
+
+function detectStudioTypeFromPrompt(promptText: string, explicitStudio?: string): VisualStudioType {
+  if (explicitStudio === "wedding" || explicitStudio === "product_ad" || explicitStudio === "burmese" || explicitStudio === "photo") {
+    return explicitStudio;
+  }
+  const lower = (promptText || "").toLowerCase();
+  if (/(wedding|bride|groom|bridal|မင်္ဂလာ|သတို့သမီး|သတို့သား)/i.test(lower)) return "wedding";
+  if (/(product|serum|bottle|cosmetic|packaging|pedestal|podium|commercial ad|showroom|label|ပစ္စည်း|ကြော်ငြာ)/i.test(lower)) return "product_ad";
+  if (/(burmese|myanmar|yangon|bagan|mandalay|inle|shwedagon|thanaka|acheik|htamein|longyi|taikpon|မြန်မာ|သနပ်ခါး|ထဘီ|ပုဂံ)/i.test(lower)) return "burmese";
+  return "photo";
+}
+
+function getBrandStyleCue(brandStyleId?: string, customBrandRule?: string): string {
+  loadVisualDesignFile();
+  const pieces: string[] = [];
+  if (brandStyleId && cachedBrandPresets[brandStyleId.toLowerCase()]) {
+    pieces.push(cachedBrandPresets[brandStyleId.toLowerCase()]);
+  }
+  if (customBrandRule && customBrandRule.trim()) {
+    pieces.push(`Custom Brand Rule: ${customBrandRule.trim()}`);
+  }
+  return pieces.join(" ");
+}
+
+function getVisualDesignRules(studio: VisualStudioType, brandStyleId?: string, customBrandRule?: string): string {
+  loadVisualDesignFile();
+  const sectionMap: Record<VisualStudioType, string> = {
+    wedding: "WEDDING_EDITORIAL",
+    product_ad: "PRODUCT_AD_COMMERCIAL",
+    burmese: "BURMESE_HERITAGE",
+    photo: "EDITORIAL_PHOTO"
+  };
+  const blocks: string[] = [];
+  if (cachedVisualDesignSections.GLOBAL_REALISM) {
+    blocks.push(`[VISUAL_DESIGN.md — GLOBAL REALISM]\n${cachedVisualDesignSections.GLOBAL_REALISM}`);
+  }
+  const studioKey = sectionMap[studio];
+  if (cachedVisualDesignSections[studioKey]) {
+    blocks.push(`[VISUAL_DESIGN.md — ${studioKey}]\n${cachedVisualDesignSections[studioKey]}`);
+  }
+  const brandCue = getBrandStyleCue(brandStyleId, customBrandRule);
+  if (brandCue) {
+    blocks.push(`[BRAND STYLE LOCK]\n${brandCue}`);
+  }
+  return blocks.join("\n\n");
+}
+
+app.get("/api/visual-design", (_req, res) => {
+  loadVisualDesignFile();
+  return res.json({
+    active: Object.keys(cachedVisualDesignSections).length > 0,
+    sections: Object.keys(cachedVisualDesignSections),
+    brandPresets: cachedBrandPresets
+  });
+});
+
+let cachedToolsStatus: { ts: number; payload: any } | null = null;
+app.get("/api/tools/status", async (_req, res) => {
+  try {
+    const now = Date.now();
+    if (cachedToolsStatus && now - cachedToolsStatus.ts < 45000) {
+      return res.json(cachedToolsStatus.payload);
+    }
+    loadVisualDesignFile();
+    const geminiReady = Boolean((process.env.GEMINI_API_KEY || "").trim());
+    const falReady = Boolean((process.env.FAL_KEY || process.env.FAL_API_KEY || "").trim());
+    const openRouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
+    let openrouterWalletUsd: number | null = null;
+    let openrouterImageReady = false;
+
+    if (openRouterKey) {
+      try {
+        const cr = await fetch("https://openrouter.ai/api/v1/credits", {
+          headers: { Authorization: `Bearer ${openRouterKey}` },
+          signal: AbortSignal.timeout(5000)
+        });
+        if (cr.ok) {
+          const data: any = await cr.json();
+          const total = typeof data?.data?.total_credits === "number" ? data.data.total_credits : null;
+          const used = typeof data?.data?.total_usage === "number" ? data.data.total_usage : null;
+          if (total !== null && used !== null) {
+            openrouterWalletUsd = Number((total - used).toFixed(2));
+            openrouterImageReady = openrouterWalletUsd >= 1.0;
+          }
+        }
+      } catch {
+        // leave false if unreachable
+      }
+    }
+
+    const payload = {
+      geminiReady,
+      falReady,
+      openrouterKeySet: Boolean(openRouterKey),
+      openrouterImageReady,
+      visualDesignActive: Object.keys(cachedVisualDesignSections).length > 0
+    };
+    cachedToolsStatus = { ts: now, payload };
+    return res.json(payload);
+  } catch (err: any) {
+    return res.status(500).json({ error: safeErrorMessage(err, "Failed to check tool status.") });
+  }
+});
+
 async function callOpenRouter(params: {
   apiKey: string;
   model?: string;
@@ -1982,8 +2446,9 @@ async function callOpenRouter(params: {
   userPrompt: string;
   images?: (string | null | undefined)[];
   responseFormat?: 'json' | 'text';
+  maxTokens?: number;
 }) {
-  const { apiKey, model, systemPrompt, userPrompt, images = [], responseFormat = 'json' } = params;
+  const { apiKey, model, systemPrompt, userPrompt, images = [], responseFormat = 'json', maxTokens = 2048 } = params;
 
   const contentParts: OpenRouterMessagePart[] = [
     { type: "text", text: userPrompt }
@@ -1999,25 +2464,26 @@ async function callOpenRouter(params: {
     }
   }
 
-  const primaryModel = model || process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
-  const modelCandidates = Array.from(new Set([
-    primaryModel,
-    "openai/gpt-4o-mini",
-    "meta-llama/llama-3.3-70b-instruct",
-    "deepseek/deepseek-chat",
-    "google/gemini-2.5-flash",
-    "openrouter/auto"
-  ]));
+  // If the caller explicitly requested a Pro model (e.g. anthropic/claude-sonnet-4 or openai/gpt-4o),
+  // honor that exact model and fail fast so the route controls Pro -> Gemini fallback cleanly.
+  const modelCandidates = model
+    ? [model]
+    : Array.from(new Set([
+        process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini",
+        "openai/gpt-4o-mini",
+        "anthropic/claude-sonnet-5.5"
+      ]));
 
   let lastError: any = null;
 
   for (const currentModel of modelCandidates) {
     try {
-      console.log(`[OpenRouter] Calling model: ${currentModel} (Attached images: ${contentParts.length - 1}, format: ${responseFormat})`);
+      console.log(`[OpenRouter] Calling model: ${currentModel} (Attached images: ${contentParts.length - 1}, format: ${responseFormat}, max_tokens: ${maxTokens})`);
 
       const requestBody: any = {
         model: currentModel,
         temperature: 0.7,
+        max_tokens: maxTokens,
         messages: [
           { role: "system", content: systemPrompt },
           { role: "user", content: contentParts }
@@ -2028,11 +2494,17 @@ async function callOpenRouter(params: {
         requestBody.response_format = { type: "json_object" };
       }
 
-      const res = await postOpenRouterWithFallback("https://openrouter.ai/api/v1/chat/completions", apiKey, requestBody, 30000);
+      const res = await postOpenRouterWithFallback("https://openrouter.ai/api/v1/chat/completions", apiKey, requestBody, 25000);
       if (!res.ok || !res.data) {
         const errorMsg = res.error || `OpenRouter error: status ${res.status}`;
-        console.warn(`[OpenRouter Model Warning] ${currentModel} failed (${errorMsg}), trying fallback model...`);
-        lastError = new Error(`[OpenRouter] ${errorMsg}`);
+        console.warn(`[OpenRouter Model Warning] ${currentModel} failed (${errorMsg})`);
+        const err = new Error(`[OpenRouter] ${errorMsg}`);
+        (err as any).status = res.status;
+        // Stop retrying other models immediately on 402 out-of-credits or 401 auth failure
+        if (res.status === 402 || res.status === 401 || /more credits|insufficient|credit/i.test(errorMsg)) {
+          throw err;
+        }
+        lastError = err;
         continue;
       }
 
@@ -2045,6 +2517,9 @@ async function callOpenRouter(params: {
       }
       return text;
     } catch (err: any) {
+      if ((err as any)?.status === 402 || (err as any)?.status === 401 || /more credits|insufficient|credit/i.test(err?.message || "")) {
+        throw err;
+      }
       console.warn(`[OpenRouter Network Warning] Model ${currentModel} error:`, err?.message || err);
       lastError = err;
       continue;
@@ -2054,21 +2529,59 @@ async function callOpenRouter(params: {
   throw lastError || new Error("[OpenRouter] All candidate models failed");
 }
 
-// OpenRouter Key Verification Endpoint
-app.get("/api/openrouter/check", async (req, res) => {
-  const key = (req.headers["x-openrouter-key"] as string) || process.env.OPENROUTER_API_KEY;
-  if (!key || !key.trim()) {
+// OpenRouter Key & Readiness Verification Endpoint (never leaks server wallet balance to anonymous callers)
+app.get("/api/openrouter/check", createRateLimiter(30, 60_000), async (req, res) => {
+  const userSuppliedKey = ((req.headers["x-openrouter-key"] as string) || "").trim();
+  const key = userSuppliedKey || (process.env.OPENROUTER_API_KEY || "").trim();
+  if (!key) {
     return res.status(400).json({ valid: false, error: "No OpenRouter API key found in request or server environment." });
   }
 
   try {
-    const keyRes = await getOpenRouterKeyWithFallback(key);
+    const cleanKey = key;
+    const [keyRes, creditsRes] = await Promise.all([
+      getOpenRouterKeyWithFallback(cleanKey),
+      fetch("https://openrouter.ai/api/v1/credits", {
+        headers: { Authorization: `Bearer ${cleanKey}` },
+        signal: AbortSignal.timeout(5000)
+      })
+        .then(async r => (r.ok ? await r.json() : null))
+        .catch(() => null)
+    ]);
+
     if (!keyRes.ok) {
       return res.status(keyRes.status || 400).json({ valid: false, error: keyRes.error || "Invalid OpenRouter API Key" });
     }
-    return res.json({ valid: true, data: keyRes.data?.data });
+
+    const totalCredits = typeof creditsRes?.data?.total_credits === "number" ? creditsRes.data.total_credits : null;
+    const totalUsage = typeof creditsRes?.data?.total_usage === "number" ? creditsRes.data.total_usage : null;
+    const walletRemaining = totalCredits !== null && totalUsage !== null
+      ? Number((totalCredits - totalUsage).toFixed(4))
+      : null;
+    const imageGenerationReady = walletRemaining === null ? true : walletRemaining >= 1.0;
+
+    if (!userSuppliedKey) {
+      return res.json({
+        valid: true,
+        image_generation_ready: imageGenerationReady,
+        warning: !imageGenerationReady
+          ? "Server OpenRouter image balance is low. Please contact the administrator."
+          : undefined
+      });
+    }
+
+    return res.json({
+      valid: true,
+      image_generation_ready: imageGenerationReady,
+      wallet_remaining_usd: walletRemaining,
+      wallet_total_credits: totalCredits,
+      wallet_total_usage: totalUsage,
+      warning: !imageGenerationReady
+        ? `OpenRouter wallet balance is $${walletRemaining?.toFixed(2)} (requires at least $1.00 for image generation). Top up at https://openrouter.ai/settings/credits`
+        : undefined
+    });
   } catch (err: any) {
-    return res.status(500).json({ valid: false, error: err.message || "Failed to contact OpenRouter" });
+    return res.status(500).json({ valid: false, error: IS_PROD ? "Failed to contact OpenRouter" : err.message || "Failed to contact OpenRouter" });
   }
 });
 
@@ -2215,6 +2728,8 @@ ETHNICITY & CULTURAL ACCESSORIES INSTRUCTIONS (BURMESE HERITAGE TAXONOMY):
 - CRITICAL ANTI-HALLUCINATION RULE: NEVER mix wrong cultural elements (strictly forbid Indian saree, lehenga, bindi, nose ring, Chinese hanfu, cheongsam, or Japanese kimono when generating Burmese attire). Always include these exclusions in negativePrompt.
 
 PROMPT ENGINE OUTPUT RULES:
+${getVisualDesignRules("burmese")}
+
 1. Produce ultra-detailed, photorealistic English prompts ready for Flux.1 / GPT Image 2 / Midjourney v6.1 / SDXL.
 2. Always include a strong negativePrompt containing: "different face, altered face, changed eyes, changed nose, changed lips, distorted face, facial asymmetry, face swap artifact, mismatched identity, Indian saree, bindi, Chinese hanfu, Japanese kimono, plastic skin, CGI".
 3. CRITICAL RULE FOR SKIPPED OPTIONS: If any selection parameter is set to "skip", "None", or "Default", DO NOT include the literal word "skip" in the prompt. Instead, auto-determine a natural, harmonious photography default.
@@ -2382,9 +2897,18 @@ Now generate the ONE complete, single polished image-generation prompt as specif
       if (styleRefImgPart) contentsArray.push(styleRefImgPart);
     }
 
-    // Determine OpenRouter vs Gemini provider
+    // Determine Quality Tier Provider Routing (Standard = Direct Gemini $0.00 | Pro = OpenRouter Claude Sonnet 4 / GPT-4o)
+    const qualityTier = String(req.body?.qualityTier || "standard");
     const openRouterApiKey = (req.headers["x-openrouter-key"] as string) || req.body?.openRouterApiKey || process.env.OPENROUTER_API_KEY;
-    const openRouterModel = (req.headers["x-openrouter-model"] as string) || req.body?.openRouterModel || process.env.OPENROUTER_MODEL || "openai/gpt-4o-mini";
+    const explicitOrModel = (req.headers["x-openrouter-model"] as string) || req.body?.openRouterModel || "";
+    const proOpenRouterModels =
+      qualityTier === "pro_claude"
+        ? ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-4o"]
+        : qualityTier === "pro_gpt"
+          ? ["openai/gpt-4o", "openai/gpt-4o-mini"]
+          : explicitOrModel
+            ? [explicitOrModel]
+            : [];
 
     let jsonText = "{}";
     let usedProvider = "gemini";
@@ -2406,22 +2930,31 @@ Now generate the ONE complete, single polished image-generation prompt as specif
       if (selection?.styleReferenceImage) rawImagesForOpenRouter.push(selection.styleReferenceImage);
     }
 
-    if (openRouterApiKey && openRouterApiKey.trim() !== "") {
-      try {
-        console.log(`[Prompt Generator] Requesting prompt from OpenRouter with model: ${openRouterModel}`);
-        jsonText = await callOpenRouter({
-          apiKey: openRouterApiKey,
-          model: openRouterModel,
-          systemPrompt: activeSystemInstruction,
-          userPrompt: effectiveUserPromptText,
-          images: rawImagesForOpenRouter
-        });
-        usedProvider = `openrouter (${openRouterModel})`;
-      } catch (orErr: any) {
-        console.warn("[OpenRouter Attempt Failed]:", orErr?.message);
-        const geminiKey = process.env.GEMINI_API_KEY;
-        if (geminiKey && geminiKey.trim() !== "" && geminiKey !== "MY_GEMINI_API_KEY") {
-          console.info("[Fallback] Attempting direct Gemini call...");
+    let handledByPro = false;
+    if (proOpenRouterModels.length > 0 && openRouterApiKey && openRouterApiKey.trim() !== "") {
+      for (const proModel of proOpenRouterModels) {
+        try {
+          console.log(`[Prompt Generator] Pro tier (${qualityTier}) requesting OpenRouter model: ${proModel}`);
+          jsonText = await callOpenRouter({
+            apiKey: openRouterApiKey,
+            model: proModel,
+            systemPrompt: activeSystemInstruction,
+            userPrompt: effectiveUserPromptText,
+            images: rawImagesForOpenRouter
+          });
+          usedProvider = `openrouter-pro (${proModel})`;
+          handledByPro = true;
+          break;
+        } catch (orErr: any) {
+          console.warn(`[Prompt Generator] Pro model ${proModel} notice:`, orErr?.message);
+        }
+      }
+    }
+
+    if (!handledByPro) {
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (geminiKey && geminiKey.trim() !== "" && geminiKey !== "MY_GEMINI_API_KEY") {
+        try {
           const response = await generateContentWithFallback(ai, {
             contents: contentsArray,
             config: {
@@ -2431,22 +2964,33 @@ Now generate the ONE complete, single polished image-generation prompt as specif
             },
           });
           jsonText = response.text ? response.text.trim() : "{}";
-          usedProvider = "gemini";
-        } else {
-          throw orErr;
+          usedProvider = "gemini-2.5-flash";
+        } catch (gemErr: any) {
+          if (openRouterApiKey && openRouterApiKey.trim() !== "") {
+            jsonText = await callOpenRouter({
+              apiKey: openRouterApiKey,
+              model: "openai/gpt-4o-mini",
+              systemPrompt: activeSystemInstruction,
+              userPrompt: effectiveUserPromptText,
+              images: rawImagesForOpenRouter
+            });
+            usedProvider = "openrouter (openai/gpt-4o-mini)";
+          } else {
+            throw gemErr;
+          }
         }
+      } else if (openRouterApiKey && openRouterApiKey.trim() !== "") {
+        jsonText = await callOpenRouter({
+          apiKey: openRouterApiKey,
+          model: "openai/gpt-4o-mini",
+          systemPrompt: activeSystemInstruction,
+          userPrompt: effectiveUserPromptText,
+          images: rawImagesForOpenRouter
+        });
+        usedProvider = "openrouter (openai/gpt-4o-mini)";
+      } else {
+        throw new Error("No GEMINI_API_KEY or OPENROUTER_API_KEY configured.");
       }
-    } else {
-      const response = await generateContentWithFallback(ai, {
-        contents: contentsArray,
-        config: {
-          systemInstruction: activeSystemInstruction,
-          responseMimeType: "application/json",
-          temperature: 0.7,
-        },
-      });
-      jsonText = response.text ? response.text.trim() : "{}";
-      usedProvider = "gemini";
     }
     let resultObj: any = {};
     try {
@@ -3009,7 +3553,7 @@ Return only the raw JSON without markdown backticks.`;
     console.error("Error in /api/analyze-image:", error);
     return res.status(500).json({
       success: false,
-      error: error?.message || "Internal server error analyzing image"
+      error: safeErrorMessage(error, "Could not analyze image right now. Please try again.")
     });
   }
 });
@@ -3017,13 +3561,20 @@ Return only the raw JSON without markdown backticks.`;
 // Video Prompt Generation API Endpoint (JSON / NORMAL modes for Veo, Sora, Kling, Hailuo, Wan, Seedance)
 app.post("/api/generate-video-prompt", async (req, res) => {
   try {
-    const { prompt, model = "Veo", targetModel, category = "Cinematic", style, format = "json", sectionOptions } = req.body;
+    const { prompt, model = "Veo", targetModel, category = "Cinematic", style, format = "json", sectionOptions, qualityTier = "standard" } = req.body;
     if (!prompt || typeof prompt !== "string") {
       return res.status(400).json({ error: "Prompt string is required" });
     }
 
     const effectiveModel = targetModel || model || "Veo";
     const effectiveCategory = style || category || "Cinematic";
+    const normalizedTier = qualityTier === "pro_claude" || qualityTier === "pro_gpt" ? qualityTier : "standard";
+    const proModels = normalizedTier === "pro_claude"
+      ? ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-4o"]
+      : normalizedTier === "pro_gpt"
+        ? ["openai/gpt-4o", "openai/gpt-4o-mini"]
+        : [];
+    const tierLabel = normalizedTier === "pro_claude" ? "Pro · Claude Sonnet 4" : normalizedTier === "pro_gpt" ? "Pro · GPT-4o" : "Standard · Gemini 2.5 Flash";
 
     const effectiveUserPrompt = sectionOptions && Object.keys(sectionOptions).length > 0
       ? `User Idea: ${prompt}\n\nUser-Selected Section Specifications:\n${JSON.stringify(sectionOptions, null, 2)}`
@@ -3083,29 +3634,27 @@ Do not include markdown backticks or commentary outside the JSON. Return only th
 
       const openRouterKey = process.env.OPENROUTER_API_KEY;
       let rawText = "{}";
+      let usedProvider = "Gemini 2.5 Flash";
 
-      if (openRouterKey && openRouterKey.trim() !== "") {
-        try {
-          rawText = await callOpenRouter({
-            apiKey: openRouterKey,
-            model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash",
-            systemPrompt: systemInstruction,
-            userPrompt: effectiveUserPrompt
-          });
-        } catch (orErr: any) {
-          console.warn("[Video Prompt OpenRouter notice]:", orErr?.message);
-          const contents = [{ role: "user", parts: [{ text: effectiveUserPrompt }] }];
-          const response = await generateContentWithFallback(ai, {
-            contents,
-            config: {
-              systemInstruction,
-              responseMimeType: "application/json",
-              temperature: 0.7,
+      if (proModels.length > 0 && openRouterKey && openRouterKey.trim() !== "") {
+        for (const orModel of proModels) {
+          try {
+            rawText = await callOpenRouter({
+              apiKey: openRouterKey,
+              model: orModel,
+              systemPrompt: systemInstruction,
+              userPrompt: effectiveUserPrompt
+            });
+            if (rawText && rawText.trim().length > 10) {
+              usedProvider = `${tierLabel} (${orModel})`;
+              break;
             }
-          });
-          rawText = response.text ? response.text.trim() : "{}";
+          } catch (orErr: any) {
+            console.warn(`[Video Prompt Pro ${orModel} notice]:`, orErr?.message);
+          }
         }
-      } else {
+      }
+      if (!rawText || rawText === "{}") {
         const contents = [{ role: "user", parts: [{ text: effectiveUserPrompt }] }];
         const response = await generateContentWithFallback(ai, {
           contents,
@@ -3116,6 +3665,7 @@ Do not include markdown backticks or commentary outside the JSON. Return only th
           }
         });
         rawText = response.text ? response.text.trim() : "{}";
+        usedProvider = normalizedTier === "standard" ? "Gemini 2.5 Flash (Standard)" : "Gemini 2.5 Flash (Fallback)";
       }
 
       const cleaned = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "").trim();
@@ -3125,7 +3675,9 @@ Do not include markdown backticks or commentary outside the JSON. Return only th
         success: true,
         format: "json",
         resultJson: parsed,
-        rawText: cleaned
+        rawText: cleaned,
+        provider: usedProvider,
+        qualityTier: normalizedTier
       });
     } else {
       // Normal plain-English prompt with Hollywood cinematographer / director-grade narrative depth
@@ -3148,28 +3700,28 @@ Write as a continuous, breathtaking narrative paragraph ready to copy-paste into
 
       const openRouterKey = process.env.OPENROUTER_API_KEY;
       let resultText = "";
+      let usedProvider = "Gemini 2.5 Flash";
 
-      if (openRouterKey && openRouterKey.trim() !== "") {
-        try {
-          resultText = await callOpenRouter({
-            apiKey: openRouterKey,
-            model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash",
-            systemPrompt: systemInstruction,
-            userPrompt: effectiveUserPrompt,
-            responseFormat: 'text'
-          });
-        } catch (orErr: any) {
-          const contents = [{ role: "user", parts: [{ text: effectiveUserPrompt }] }];
-          const response = await generateContentWithFallback(ai, {
-            contents,
-            config: {
-              systemInstruction,
-              temperature: 0.7,
+      if (proModels.length > 0 && openRouterKey && openRouterKey.trim() !== "") {
+        for (const orModel of proModels) {
+          try {
+            resultText = await callOpenRouter({
+              apiKey: openRouterKey,
+              model: orModel,
+              systemPrompt: systemInstruction,
+              userPrompt: effectiveUserPrompt,
+              responseFormat: 'text'
+            });
+            if (resultText && resultText.trim().length > 10) {
+              usedProvider = `${tierLabel} (${orModel})`;
+              break;
             }
-          });
-          resultText = response.text?.trim() || "";
+          } catch (orErr: any) {
+            console.warn(`[Video Prompt Normal Pro ${orModel} notice]:`, orErr?.message);
+          }
         }
-      } else {
+      }
+      if (!resultText) {
         const contents = [{ role: "user", parts: [{ text: effectiveUserPrompt }] }];
         const response = await generateContentWithFallback(ai, {
           contents,
@@ -3179,12 +3731,15 @@ Write as a continuous, breathtaking narrative paragraph ready to copy-paste into
           }
         });
         resultText = response.text?.trim() || "";
+        usedProvider = normalizedTier === "standard" ? "Gemini 2.5 Flash (Standard)" : "Gemini 2.5 Flash (Fallback)";
       }
 
       return res.json({
         success: true,
         format: "normal",
-        resultText
+        resultText,
+        provider: usedProvider,
+        qualityTier: normalizedTier
       });
     }
   } catch (err: any) {
@@ -3317,17 +3872,27 @@ export function sanitizePhotoPrompt(p: string | null | undefined): string {
 // Photo / Image Prompt Generation API Endpoint (JSON / NORMAL modes for Midjourney, Flux, SDXL, Ideogram, Recraft)
 app.post("/api/generate-photo-prompt", async (req, res) => {
   try {
-    const { prompt, model = "Midjourney", engine, category = "Photorealistic", format = "normal", aspectRatio = "16:9" } = req.body;
+    const { prompt, model = "Midjourney", engine, category = "Photorealistic", format = "normal", aspectRatio = "16:9", qualityTier = "standard", studioType, brandStyleId, customBrandRule } = req.body;
     if (!prompt || typeof prompt !== "string") {
       return res.status(400).json({ error: "Prompt string is required" });
     }
 
     const cleanedInputPrompt = sanitizePhotoPrompt(prompt);
+    const detectedStudio = detectStudioTypeFromPrompt(cleanedInputPrompt, studioType);
+    const visualDesignSpec = getVisualDesignRules(detectedStudio, brandStyleId, customBrandRule);
     const targetModel = engine || model || "Midjourney";
     const validAr = ["1:1", "16:9", "9:16", "4:5", "3:4", "21:9"].includes(aspectRatio) ? aspectRatio : "16:9";
     const arSuffix = targetModel.toLowerCase().includes("midjourney")
       ? `--ar ${validAr} --style raw --v 6.1`
       : `--ar ${validAr}`;
+
+    const normalizedTier = qualityTier === "pro_claude" || qualityTier === "pro_gpt" ? qualityTier : "standard";
+    const proModels = normalizedTier === "pro_claude"
+      ? ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-4o"]
+      : normalizedTier === "pro_gpt"
+        ? ["openai/gpt-4o", "openai/gpt-4o-mini"]
+        : [];
+    const tierLabel = normalizedTier === "pro_claude" ? "Pro · Claude Sonnet 4" : normalizedTier === "pro_gpt" ? "Pro · GPT-4o" : "Standard · Gemini 2.5 Flash";
 
     const ai = getGeminiClient();
     const openRouterKey = process.env.OPENROUTER_API_KEY;
@@ -3381,28 +3946,27 @@ You MUST return ONLY a valid JSON object strictly matching this schema:
 Do not include markdown backticks or commentary outside the JSON. Return only the raw JSON string.`;
 
       let rawText = "{}";
+      let usedProvider = "Gemini 2.5 Flash";
 
-      if (openRouterKey && openRouterKey.trim() !== "") {
-        try {
-          rawText = await callOpenRouter({
-            apiKey: openRouterKey,
-            model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash",
-            systemPrompt: systemInstruction,
-            userPrompt: `User Idea: ${cleanedInputPrompt}`
-          });
-        } catch (orErr: any) {
-          const contents = [{ role: "user", parts: [{ text: `User Idea: ${cleanedInputPrompt}` }] }];
-          const response = await generateContentWithFallback(ai, {
-            contents,
-            config: {
-              systemInstruction,
-              responseMimeType: "application/json",
-              temperature: 0.7,
+      if (proModels.length > 0 && openRouterKey && openRouterKey.trim() !== "") {
+        for (const orModel of proModels) {
+          try {
+            rawText = await callOpenRouter({
+              apiKey: openRouterKey,
+              model: orModel,
+              systemPrompt: systemInstruction,
+              userPrompt: `User Idea: ${cleanedInputPrompt}`
+            });
+            if (rawText && rawText.trim().length > 10) {
+              usedProvider = `${tierLabel} (${orModel})`;
+              break;
             }
-          });
-          rawText = response.text ? response.text.trim() : "{}";
+          } catch (orErr: any) {
+            console.warn(`[Photo Prompt JSON Pro ${orModel} notice]:`, orErr?.message);
+          }
         }
-      } else {
+      }
+      if (!rawText || rawText === "{}") {
         const contents = [{ role: "user", parts: [{ text: `User Idea: ${cleanedInputPrompt}` }] }];
         const response = await generateContentWithFallback(ai, {
           contents,
@@ -3413,6 +3977,7 @@ Do not include markdown backticks or commentary outside the JSON. Return only th
           }
         });
         rawText = response.text ? response.text.trim() : "{}";
+        usedProvider = normalizedTier === "standard" ? "Gemini 2.5 Flash (Standard)" : "Gemini 2.5 Flash (Fallback)";
       }
 
       const cleaned = rawText.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "").trim();
@@ -3422,7 +3987,9 @@ Do not include markdown backticks or commentary outside the JSON. Return only th
         success: true,
         format: "json",
         resultJson: parsed,
-        rawText: cleaned
+        rawText: cleaned,
+        provider: usedProvider,
+        qualityTier: normalizedTier
       });
     } else {
       // Normal plain-English photo prompt
@@ -3430,6 +3997,10 @@ Do not include markdown backticks or commentary outside the JSON. Return only th
 Category style: ${category}.
 MYANMAR / BURMESE SUPPORT: If the user idea is in Myanmar/Burmese script (\u1000-\u109F), understand the full scene, subject, actions, lighting, and translate/enrich it into evocative English photography terminology.
 Include: subject details, clothing/texture, composition, lens/optics (e.g. 85mm f/1.4 prime), camera (Hasselblad X2D 100C), lighting (key & rim), color grading, and film stock (Kodak Portra 400).
+
+MANDATORY ART DIRECTION BIBLE (follow strictly):
+${visualDesignSpec}
+
 Append parameter ${arSuffix} at the end of the prompt.
 Write as a continuous master prompt ready to copy-paste.
 STRICT NEGATIVE CONSTRAINTS:
@@ -3438,28 +4009,28 @@ STRICT NEGATIVE CONSTRAINTS:
 - Output ONLY a seamless, continuous, natural flowing descriptive English paragraph ready for text-to-image diffusion models.`;
 
       let resultText = "";
+      let usedProvider = "Gemini 2.5 Flash";
 
-      if (openRouterKey && openRouterKey.trim() !== "") {
-        try {
-          resultText = await callOpenRouter({
-            apiKey: openRouterKey,
-            model: process.env.OPENROUTER_MODEL || "google/gemini-2.5-flash",
-            systemPrompt: systemInstruction,
-            userPrompt: `User Idea: ${cleanedInputPrompt}`,
-            responseFormat: 'text'
-          });
-        } catch (orErr: any) {
-          const contents = [{ role: "user", parts: [{ text: `User Idea: ${cleanedInputPrompt}` }] }];
-          const response = await generateContentWithFallback(ai, {
-            contents,
-            config: {
-              systemInstruction,
-              temperature: 0.7,
+      if (proModels.length > 0 && openRouterKey && openRouterKey.trim() !== "") {
+        for (const orModel of proModels) {
+          try {
+            resultText = await callOpenRouter({
+              apiKey: openRouterKey,
+              model: orModel,
+              systemPrompt: systemInstruction,
+              userPrompt: `User Idea: ${cleanedInputPrompt}`,
+              responseFormat: 'text'
+            });
+            if (resultText && resultText.trim().length > 10) {
+              usedProvider = `${tierLabel} (${orModel})`;
+              break;
             }
-          });
-          resultText = response.text?.trim() || "";
+          } catch (orErr: any) {
+            console.warn(`[Photo Prompt Normal Pro ${orModel} notice]:`, orErr?.message);
+          }
         }
-      } else {
+      }
+      if (!resultText) {
         const contents = [{ role: "user", parts: [{ text: `User Idea: ${cleanedInputPrompt}` }] }];
         const response = await generateContentWithFallback(ai, {
           contents,
@@ -3469,6 +4040,7 @@ STRICT NEGATIVE CONSTRAINTS:
           }
         });
         resultText = response.text?.trim() || "";
+        usedProvider = normalizedTier === "standard" ? "Gemini 2.5 Flash (Standard)" : "Gemini 2.5 Flash (Fallback)";
       }
 
       // Sanitize output to strip any stray bracket headers and duplicate sentences
@@ -3482,7 +4054,9 @@ STRICT NEGATIVE CONSTRAINTS:
         success: true,
         format: "normal",
         resultText,
-        aspectRatio: validAr
+        aspectRatio: validAr,
+        provider: usedProvider,
+        qualityTier: normalizedTier
       });
     }
   } catch (err: any) {
@@ -3614,7 +4188,7 @@ function pollinationsImages(prompt: string, ar: string, count: number, model: st
 export interface ImageWithRole {
   url: string;
   name?: string;
-  role?: 'character' | 'product' | 'object' | 'vehicle' | 'background' | 'style' | 'outfit' | 'garment' | 'general';
+  role?: 'character' | 'product' | 'object' | 'vehicle' | 'background' | 'style' | 'outfit' | 'garment' | 'general' | 'composition' | 'template';
 }
 
 export interface TimeLightingSpec {
@@ -4040,12 +4614,21 @@ function getGenderZonedPhysics(promptText: string, defaultPhysics: ZonedWeatherI
     };
   }
 
-  // Female or neutral defaults
+  if (isFemale) {
+    return {
+      faceShield: defaultPhysics.zone1FaceShield,
+      hairAndProps: defaultPhysics.zone2HairAndProps,
+      garmentPhysics: defaultPhysics.zone3BurmeseGarmentPhysics,
+      genderDirective: "STRICT GENDER LOCK: Subject is 100% FEMALE. Preserve natural facial features and authentic attire."
+    };
+  }
+
+  // Neutral / Object / Product / Landscape / Unspecified subject — never inject human gender or skin-pore directives
   return {
-    faceShield: defaultPhysics.zone1FaceShield,
-    hairAndProps: defaultPhysics.zone2HairAndProps,
-    garmentPhysics: defaultPhysics.zone3BurmeseGarmentPhysics,
-    genderDirective: "STRICT GENDER LOCK: Subject is 100% FEMALE. Preserve delicate feminine bone structure and authentic female attire."
+    faceShield: "Preserve exact subject geometry, natural surface material textures, and authentic lighting without distortion.",
+    hairAndProps: "Keep only natural props explicitly requested in the prompt with zero unwanted clutter.",
+    garmentPhysics: "Maintain physically accurate material textures, reflections, and grounded contact shadows.",
+    genderDirective: ""
   };
 }
 
@@ -4137,7 +4720,7 @@ Composite the subject(s) from ${charNames} (whether single individual, couple, o
 ${STRICT_PHOTOREALISM_DIRECTIVE}`;
 
     if (outfitNames) {
-      instruction += `\n6. WARDROBE ASSET: Incorporate the exact clothing silhouette, drapery, and fabric texture from ${outfitNames}.`;
+      instruction += `\n6. WARDROBE & ATTIRE TRANSFER (${outfitNames}): Transfer ONLY the exact garment silhouette, fabric weave, color palette, embroidery, and drapery from ${outfitNames} onto the subject from ${charNames}. STRICT NEGATIVE: NEVER copy or blend any person's face, head, or hair from ${outfitNames} — keep 100% of ${charNames}'s exact face and identity.`;
     }
     if (styleNames) {
       instruction += `\n7. COLOR GRADE: Infuse the cinematic color grading, tone curve, and aesthetic mood from ${styleNames}.`;
@@ -4150,9 +4733,13 @@ Framing Aspect Ratio: STRICT ${ar} (width-to-height ratio ${ar}). Strictly outpu
 
   if (characters.length > 0) {
     const charNames = roles.map((r, i) => r.role === 'character' ? `Image #${i + 1}${r.name ? ` (${r.name})` : ''}` : null).filter(Boolean).join(', ');
+    const outfitNames = outfits.length > 0 ? roles.map((r, i) => (r.role === 'outfit' || r.role === 'garment') ? `Image #${i + 1}${r.name ? ` (${r.name})` : ''}` : null).filter(Boolean).join(', ') : null;
+    const outfitBlock = outfitNames
+      ? `\n- WARDROBE TRANSFER (${outfitNames}): Dress the subject from ${charNames} in the EXACT clothing, fabric weave, colors, embroidery, and drapery shown in ${outfitNames}. STRICT NEGATIVE: Completely ignore any model face/head in ${outfitNames}; preserve 100% of ${charNames}'s face and identity.`
+      : '';
     return `[SYNTHESIS DIRECTIVE - CHARACTER IDENTITY LOCK & ZONED PHYSICS]:
 Generate an ultra-photorealistic image in its authentic real-world environment strictly preserving 100% of facial identity, facial structure, natural skin micro-texture, and hair from ${charNames}. Place the subject naturally in the environment described below with realistic lighting and physical depth of field.
-${genderPhysics.genderDirective}
+${genderPhysics.genderDirective}${outfitBlock}
 - ZONED WEATHER & FACIAL SHIELD:
   * ZONE 1 (Face Shield): ${genderPhysics.faceShield}
   * ZONE 2 (Hair & Props): ${genderPhysics.hairAndProps}
@@ -4164,16 +4751,27 @@ ${STRICT_PHOTOREALISM_DIRECTIVE}
 
   if (backgrounds.length > 0) {
     const bgNames = roles.map((r, i) => r.role === 'background' ? `Image #${i + 1}${r.name ? ` (${r.name})` : ''}` : null).filter(Boolean).join(', ');
+    const outfitNames = outfits.length > 0 ? roles.map((r, i) => (r.role === 'outfit' || r.role === 'garment') ? `Image #${i + 1}${r.name ? ` (${r.name})` : ''}` : null).filter(Boolean).join(', ') : null;
+    const outfitBlock = outfitNames
+      ? `\n- WARDROBE ASSET (${outfitNames}): Dress the subject in the EXACT attire, fabric pattern, colors, and embroidery shown in ${outfitNames} while naturally matching the scene lighting of ${bgNames}.`
+      : '';
     return `[SYNTHESIS DIRECTIVE - BACKGROUND ARCHITECTURAL GEOMETRY, WEATHER & RELIGHTING]:
-Generate an ultra-photorealistic image situated precisely inside the real-world architecture, spatial perspective, and structural geometry of ${bgNames}.
+Generate an ultra-photorealistic image situated precisely inside the real-world architecture, spatial perspective, and structural geometry of ${bgNames}.${outfitBlock}
 - GEOMETRY LOCK: Lock 100% onto the physical architectural geometry, landmark proportions, and perspective of ${bgNames}.
-- LIGHTING & WEATHER DECOUPLING: DO NOT copy original daylight, sky color, sun exposure, or dry surface state of the reference photo (treat it as an unlit 3D structural plate).
-- MANDATORY TARGET RELIGHTING (${timeSpec.label}): ${timeSpec.relightingInstruction} (Sun angle: ${timeSpec.sunAngle}, Color temperature: ${timeSpec.kelvin}).
-- MANDATORY WEATHER & ATMOSPHERE (${moodSpec.label}): ${moodSpec.weatherEffect}
-- SURFACE STATE TRANSFORMATION: ${moodSpec.surfaceDecoupling}
+- LIGHTING & WEATHER DECOUPLING: Harmonize the subject's skin and clothing highlights, rim light, and ground shadows naturally with the environment's lighting (${timeSpec.label}, ${timeSpec.kelvin}).
 ${STRICT_PHOTOREALISM_DIRECTIVE}
 - Framing Aspect Ratio: STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}), do NOT output 21:9.
 - Scene Details: ${basePrompt}.`;
+  }
+
+  if (outfits.length > 0) {
+    const outfitNames = roles.map((r, i) => (r.role === 'outfit' || r.role === 'garment') ? `Image #${i + 1}${r.name ? ` (${r.name})` : ''}` : null).filter(Boolean).join(', ');
+    return `[SYNTHESIS DIRECTIVE - GARMENT & ATTIRE FIDELITY]:
+Generate an ultra-photorealistic editorial portrait showcasing the exact clothing, fabric weave, color palette, embroidery, and tailored fit from ${outfitNames}.
+${genderPhysics.genderDirective}
+${STRICT_PHOTOREALISM_DIRECTIVE}
+- Framing Aspect Ratio: STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}), do NOT output 21:9.
+- Scene & Subject Details: ${basePrompt}.`;
   }
 
   return `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO REPRODUCTION]:
@@ -4252,21 +4850,31 @@ async function generateWithOpenRouter(
         .filter(Boolean) as ImageWithRole[]
     : [];
 
-  // Deterministic sorting: character first, then garment/outfit/style, general, and background last
+  // Deterministic sorting: preserve explicit user-defined order if named (e.g. Ref #1, Ref #2) or composition role; otherwise sort character first
   const ROLE_SORT_ORDER: Record<string, number> = {
-    character: 1,
-    garment: 2,
-    outfit: 2,
-    style: 3,
-    general: 4,
-    background: 5,
+    composition: 1,
+    template: 1,
+    character: 2,
+    garment: 3,
+    outfit: 3,
+    style: 4,
+    general: 5,
+    background: 6,
   };
 
-  const validRoleImages = [...rawRoleImages].sort((a, b) => {
-    const orderA = ROLE_SORT_ORDER[(a.role || 'general').toLowerCase()] ?? 4;
-    const orderB = ROLE_SORT_ORDER[(b.role || 'general').toLowerCase()] ?? 4;
-    return orderA - orderB;
-  });
+  const hasExplicitOrdering = rawRoleImages.some(img =>
+    (img.name && (img.name.startsWith("Ref #") || img.name.includes("Template Canvas"))) ||
+    img.role === 'composition' ||
+    img.role === 'template'
+  );
+
+  const validRoleImages = hasExplicitOrdering
+    ? [...rawRoleImages]
+    : [...rawRoleImages].sort((a, b) => {
+        const orderA = ROLE_SORT_ORDER[(a.role || 'general').toLowerCase()] ?? 5;
+        const orderB = ROLE_SORT_ORDER[(b.role || 'general').toLowerCase()] ?? 5;
+        return orderA - orderB;
+      });
 
   const rawRefs = Array.isArray(referenceImages) && referenceImages.length > 0
     ? referenceImages.map(resolveImageToDataOrWebUrl).filter(Boolean) as string[]
@@ -4297,7 +4905,12 @@ async function generateWithOpenRouter(
         prompt.toLowerCase().includes("variation") ||
         prompt.startsWith("High-fashion") ||
         prompt.startsWith("Master optical") ||
-        prompt.startsWith("Precise image")
+        prompt.startsWith("Precise image") ||
+        prompt.startsWith("[Subject]") ||
+        prompt.includes("[PRECISION DUAL-ZONE IDENTITY LOCK]") ||
+        prompt.includes("[100% PURE FACIAL IDENTITY LOCK") ||
+        prompt.includes("[STRICT IDENTITY LOCK & TEMPLATE MODEL EXCLUSION]") ||
+        prompt.includes("[MASTER COLOR GRADE")
       ) {
         promptDirective = `${prompt} Framing aspect ratio: ${ar}. Strictly compose in ${ar} format.`;
       } else if (validRoleImages.length > 0) {
@@ -4313,13 +4926,27 @@ async function generateWithOpenRouter(
         promptDirective = `[SYNTHESIS DIRECTIVE - REAL-WORLD PHOTO GENERATION]:\nGenerate an ultra-photorealistic image in its authentic real-world environment with STRICT ${ar} aspect ratio composition (width-to-height ratio ${ar}): ${prompt}.\n${genderPhysics.genderDirective}\n- ZONED WEATHER & FACIAL SHIELD:\n  * Zone 1 (Face Shield): ${genderPhysics.faceShield}\n  * Zone 2 (Hair & Props): ${genderPhysics.hairAndProps}\n  * Zone 3 (Wardrobe & Fabric Physics): ${effectiveGarmentPhysics}\n${STRICT_PHOTOREALISM_DIRECTIVE}\nAspect ratio: ${ar}. Strictly output in ${ar} framing, do NOT output 21:9.`;
       }
 
+      const isWeddingIdentityMode =
+        prompt.includes("[100% PURE FACIAL IDENTITY LOCK") ||
+        prompt.includes("[STRICT IDENTITY LOCK & TEMPLATE MODEL EXCLUSION]") ||
+        validRoleImages.some(
+          r =>
+            r.role === "composition" ||
+            r.role === "template" ||
+            /Bride|Groom|Couple/i.test(r.name || "")
+        );
+
       const userContent: any =
         validRoleImages.length > 0
           ? [
               ...validRoleImages.flatMap((img, idx) => {
                 const role = (img.role || "general").toLowerCase();
                 let isolationText = "";
-                if (role === "character") {
+                if (role === "character" && isWeddingIdentityMode) {
+                  isolationText = `[REFERENCE IMAGE #${idx + 1} — EXACT REAL PERSON FACE LOCK (${img.name || "Couple/Subject Photo"})]:
+Preserve 100% IDENTICAL recognizable facial identity of every person in this photo: exact eye shape, eyelid fold, eyebrows, nose bridge, lip shape, smile, cheek & jawline structure, natural skin tone, youthful age, and natural hairstyle.
+STRICT RULES: Do NOT beautify into a generic model face, do NOT age them, do NOT swap or blend features between Bride and Groom, and do NOT add glasses unless worn in this photo. Discard ONLY the original background, lighting, and casual clothes — their faces MUST be unmistakably the exact same real people.`;
+                } else if (role === "character") {
                   isolationText = `[REFERENCE IMAGE #${idx + 1} - ROLE: CHARACTER IDENTITY LOCK - ${img.name || "Subject Photo"}]:
 1. IDENTITY EXTRACTION: Extract and preserve the exact facial identities, bone structure, eye shape, nose and lips geometry, natural skin micro-pores, biological gender, and hair of ALL individuals present in this reference photo — whether an individual portrait, a couple, or an entire family (parents, children, and all members). Strictly prevent feminization of men or masculinization of women. For family photos, preserve individual features of parents and children without face-merging or face-swapping between members. Explicitly DISREGARD and IGNORE the original background, room walls, and ambient lighting of this reference photo.
 2. ZONED FACIAL SHIELD & CULTURAL DYNAMICS:
@@ -4338,6 +4965,11 @@ async function generateWithOpenRouter(
 - MANDATORY WEATHER & SURFACE OVERRIDE (${moodSpec.label}): ${moodSpec.weatherEffect}
 - SURFACE STATE TRANSFORMATION: ${moodSpec.surfaceDecoupling}
 - Completely transform both the background architecture surfaces and the environment to match this target weather and time of day.`;
+                } else if (role === "composition" || role === "template" || (img.name && img.name.includes("Template Canvas"))) {
+                  isolationText = `[REFERENCE IMAGE #${idx + 1} - ROLE: WEDDING SCENE, POSE, OUTFIT & LIGHTING REFERENCE PLATE ONLY - ${img.name || "Template Canvas Photo"}]:
+1. SCENE, POSE, OUTFIT & LIGHTING REFERENCE ONLY: Extract ONLY the camera angle, framing, body pose, bridal gown, groom suit, floral bouquet, background location, depth of field, and ambient lighting physics from this plate.
+2. DO NOT COPY PLACEHOLDER MODELS OR GLASSES: The people shown in this template plate are TEMPORARY PLACEHOLDERS ONLY. Completely IGNORE and DISCARD their faces, ages, hairstyles, and any eyeglasses/accessories. Render the REAL Bride and Groom from the Character Identity Reference photo(s) instead, preserving their exact real facial likeness, youthful age, and bare eyes (no glasses unless they wear glasses in their uploaded photo).
+3. SEAMLESS FACE RELIGHTING & MELANIN TRANSFER: Discard the original background, dark shadows, and white balance of the user's uploaded photo and RE-LIGHT the real couple's faces to match this plate's exact key light angle, Kelvin color temperature, cheek shadow fall-off, rim light, and neck/chest skin tone. Authentic 35mm skin micro-pores, zero pasted look.`;
                 } else if (role === "garment" || role === "outfit") {
                   isolationText = `[REFERENCE IMAGE #${idx + 1} - ROLE: GARMENT & WARDROBE ASSET - ${img.name || "Clothing Photo"}]:
 Extract ONLY the clothing design, cut, embroidery motifs, and woven fabric texture. Explicitly IGNORE the person's face and background in this reference photo.`;
@@ -4402,10 +5034,18 @@ Use as visual contextual reference for the scene composition.`;
         }
       } else {
         console.warn("[OpenRouter Image] OpenRouter returned status:", res.status, res.error);
+        if (res.status === 402) {
+          const balErr: any = new Error(
+            "OpenRouter account wallet balance is below $1.00 (required for image generation). Please top up at https://openrouter.ai/settings/credits"
+          );
+          balErr.status = 402;
+          throw balErr;
+        }
       }
     }
     if (out.length > 0) return out;
   } catch (err: any) {
+    if (err?.status === 402) throw err;
     console.warn("[OpenRouter Image] OpenRouter image failed:", err?.message || err);
   }
   return null;
@@ -4460,23 +5100,18 @@ async function generateByProvider(
       console.log("[Nano Banana 2] Gemini 2.5 flash image returned no image, falling back to Gemini 3 Pro...");
       orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-3-pro-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
     }
-    if (!orImgs || orImgs.length === 0) {
-      console.log("[Nano Banana 2] Falling back to openrouter/auto...");
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "openrouter/auto", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    }
     if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "Nano Banana 2 (OpenRouter Pro)" };
   }
 
   if (def.provider === "openrouter-gemini-pro") {
-    const promptText = `${prompt}${resSuffix}, Google Imagen 3 studio fidelity, photorealistic master shot, natural micro-textures, Rembrandt lighting, 85mm f/1.4 lens, shallow depth of field`;
+    const isIdentityLocked = prompt.includes("[100% PURE FACIAL IDENTITY LOCK") || prompt.includes("[STRICT IDENTITY LOCK");
+    const promptText = isIdentityLocked
+      ? `${prompt}${resSuffix}`
+      : `${prompt}${resSuffix}, photorealistic master shot, natural micro-textures, 85mm f/1.4 lens, shallow depth of field`;
     let orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-3-pro-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
     if (!orImgs || orImgs.length === 0) {
       console.log("[Nano Banana Pro] Gemini 3 Pro returned no image, falling back to Gemini 2.5 flash image...");
       orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    }
-    if (!orImgs || orImgs.length === 0) {
-      console.log("[Nano Banana Pro] Falling back to openrouter/auto...");
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "openrouter/auto", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
     }
     if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "Nano Banana Pro (OpenRouter Pro)" };
   }
@@ -4579,8 +5214,8 @@ async function generateByProvider(
         console.warn("[openai] OpenAI failed:", err?.message || err);
       }
     }
-    const orImgs = await generateWithOpenRouter(prompt, ar, count, "openrouter/auto", referenceImage, refList);
-    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "GPT Image 1 (OpenRouter Auto)" };
+    const orImgs = await generateWithOpenRouter(prompt, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList);
+    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "GPT Image 1 (OpenRouter Image)" };
   }
 
   // 5. FAL.AI
@@ -4748,35 +5383,40 @@ async function enrichLocationAndContextPrompt(
 
   const workerPromise = (async (): Promise<string> => {
     try {
-      if (openRouterKey) {
-        const enhanced = await callOpenRouter({
-          apiKey: openRouterKey,
-          model: process.env.OPENROUTER_VISION_MODEL || "google/gemini-2.5-flash",
-          systemPrompt: LOCATION_CONTEXT_SYSTEM_INSTRUCTION,
-          userPrompt: userInstruction,
-          images: imagesToSend,
-          responseFormat: "text"
-        });
-        if (enhanced && typeof enhanced === 'string' && enhanced.trim().length > 25) {
-          const clean = enhanced.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/i, '').trim();
-          console.log("[enrichLocationAndContextPrompt] Successfully enriched prompt via OpenRouter/Gemini");
-          return clean;
+      // 1. Prefer direct Gemini API client first (free & fast; avoids dead OpenRouter Gemini IDs)
+      const ai = getGeminiClient();
+      if (ai) {
+        try {
+          const contents: any[] = [{ text: `${LOCATION_CONTEXT_SYSTEM_INSTRUCTION}\n\nTask: ${userInstruction}` }];
+          if (imagesToSend.length > 0) {
+            const part = parseDataUrlToPart(imagesToSend[0]);
+            if (part) contents.push(part);
+          }
+          const response = await generateContentWithFallback(ai, { contents });
+          const textOut = typeof (response as any)?.text === 'function' ? (response as any).text() : (response as any)?.text;
+          if (textOut && textOut.trim().length > 25) {
+            const clean = textOut.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/i, '').trim();
+            console.log("[enrichLocationAndContextPrompt] Successfully enriched prompt via direct Gemini client");
+            return clean;
+          }
+        } catch (gemErr: any) {
+          console.warn("[enrichLocationAndContextPrompt] Direct Gemini notice:", gemErr?.message || gemErr);
         }
       }
 
-      // Fallback: Direct Gemini API client if available
-      const ai = getGeminiClient();
-      if (ai) {
-        const contents: any[] = [{ text: `${LOCATION_CONTEXT_SYSTEM_INSTRUCTION}\n\nTask: ${userInstruction}` }];
-        if (imagesToSend.length > 0) {
-          const part = parseDataUrlToPart(imagesToSend[0]);
-          if (part) contents.push(part);
-        }
-        const response = await generateContentWithFallback(ai, { contents });
-        const textOut = typeof (response as any)?.text === 'function' ? (response as any).text() : (response as any)?.text;
-        if (textOut && textOut.trim().length > 25) {
-          const clean = textOut.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/i, '').trim();
-          console.log("[enrichLocationAndContextPrompt] Successfully enriched prompt via direct Gemini client");
+      if (openRouterKey) {
+        const enhanced = await callOpenRouter({
+          apiKey: openRouterKey,
+          model: process.env.OPENROUTER_VISION_MODEL || "openai/gpt-4o-mini",
+          systemPrompt: LOCATION_CONTEXT_SYSTEM_INSTRUCTION,
+          userPrompt: userInstruction,
+          images: imagesToSend,
+          responseFormat: "text",
+          maxTokens: 512
+        });
+        if (enhanced && typeof enhanced === 'string' && enhanced.trim().length > 25) {
+          const clean = enhanced.replace(/^```[a-z]*\s*/i, '').replace(/\s*```$/i, '').trim();
+          console.log("[enrichLocationAndContextPrompt] Successfully enriched prompt via OpenRouter");
           return clean;
         }
       }
@@ -4802,12 +5442,303 @@ app.get("/api/scenes/batch-status", (_req, res) => {
   return res.json({ success: true, status: {} });
 });
 
-app.post("/api/photo-studio/generate-image", async (req, res) => {
+interface TemplateLightingBlueprint {
+  lightDirection: string;
+  colorTemperature: string;
+  shadowCharacter: string;
+  ambientBounce: string;
+  skinToneBaseline: string;
+  bridePosition: 'left' | 'right' | 'center';
+  groomPosition: 'left' | 'right' | 'center';
+  relightingDirective: string;
+}
+
+const templateLightingCache = new Map<string, TemplateLightingBlueprint>();
+
+async function analyzeWeddingTemplateLighting(
+  templateImageUrl: string,
+  apiKeyOverride?: string
+): Promise<TemplateLightingBlueprint | null> {
+  const resolved = resolveImageToDataOrWebUrl(templateImageUrl);
+  if (!resolved) return null;
+
+  const cacheKey = resolved.length > 180 ? `${resolved.slice(0, 80)}_${resolved.slice(-80)}_${resolved.length}` : resolved;
+  const cached = templateLightingCache.get(cacheKey);
+  if (cached) {
+    console.log("[Wedding Lighting Analyzer] Returning cached Vision lighting blueprint");
+    return cached;
+  }
+
+  const systemPrompt = `You are a master cinematographer and high-end wedding retoucher (gaffer & colorist).
+Analyze the provided Wedding Template photograph to extract its EXACT physical lighting, color temperature, shadow behavior, neck/skin ambient tone, and spatial positions of the Bride and Groom so that a user's face can be seamlessly relit and composited into this exact photo with ZERO pasted/sticker artifacts.
+
+Return ONLY valid JSON with these exact keys:
+{
+  "lightDirection": "Exact key light angle + rim/fill light direction (e.g. Soft diffused key light from upper-left 45deg, warm sunlit rim light on hair from upper-right)",
+  "colorTemperature": "Estimated Kelvin and color tint (e.g. 5200K natural garden daylight with slight warm golden undertone)",
+  "shadowCharacter": "Shadow softness and contrast ratio (e.g. Soft feathered open-shade shadows under cheekbones and jawline, low contrast)",
+  "ambientBounce": "Reflected bounce light hitting face and neck (e.g. Soft white bridal gown reflector bounce upward under chin, subtle greenery fill)",
+  "skinToneBaseline": "Natural skin luminosity and undertone matching the visible neck/chest/hands in the template",
+  "bridePosition": "left" | "right" | "center",
+  "groomPosition": "left" | "right" | "center"
+}`;
+
+  const userPrompt = "Extract the exact lighting physics, Kelvin temperature, shadow softness, bounce reflections, and left/right Bride & Groom positions from this wedding template canvas.";
+
+  const openRouterKey = (apiKeyOverride && apiKeyOverride.trim().length > 10)
+    ? apiKeyOverride.trim()
+    : (process.env.OPENROUTER_API_KEY || '').trim();
+
+  const timeoutPromise = new Promise<null>((resolve) => setTimeout(() => resolve(null), 6500));
+
+  const workerPromise = (async (): Promise<TemplateLightingBlueprint | null> => {
+    try {
+      let rawText: string | null = null;
+      if (openRouterKey) {
+        const res = await callOpenRouter({
+          apiKey: openRouterKey,
+          model: "openai/gpt-4o-mini",
+          systemPrompt,
+          userPrompt,
+          images: [resolved],
+          responseFormat: "json"
+        });
+        if (typeof res === "string") rawText = res;
+        else if (res && typeof res === "object") rawText = JSON.stringify(res);
+      }
+
+      if (!rawText) {
+        const ai = getGeminiClient();
+        if (ai) {
+          const part = parseDataUrlToPart(resolved);
+          if (part) {
+            const response = await generateContentWithFallback(ai, {
+              contents: [{ text: `${systemPrompt}\n\n${userPrompt}` }, part]
+            });
+            rawText = typeof (response as any)?.text === 'function' ? (response as any).text() : (response as any)?.text;
+          }
+        }
+      }
+
+      if (!rawText) return null;
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/\s*```$/i, '').trim();
+      const parsed = JSON.parse(cleaned);
+
+      const bridePos: 'left' | 'right' | 'center' =
+        parsed.bridePosition === 'left' || parsed.bridePosition === 'right' ? parsed.bridePosition : 'right';
+      const groomPos: 'left' | 'right' | 'center' =
+        parsed.groomPosition === 'left' || parsed.groomPosition === 'right' ? parsed.groomPosition : 'left';
+
+      const blueprint: TemplateLightingBlueprint = {
+        lightDirection: parsed.lightDirection || "Soft diffused directional studio/natural daylight",
+        colorTemperature: parsed.colorTemperature || "5200K balanced natural warmth",
+        shadowCharacter: parsed.shadowCharacter || "Soft feathered facial shadow fall-off",
+        ambientBounce: parsed.ambientBounce || "Clean neutral ivory dress bounce under chin",
+        skinToneBaseline: parsed.skinToneBaseline || "Natural luminous epidermal skin tone matching template neck/shoulders",
+        bridePosition: bridePos,
+        groomPosition: groomPos,
+        relightingDirective: `[VISION RELIGHTING BLUEPRINT - 100% SEAMLESS TEMPLATE MATCH]:
+- SPATIAL LAYOUT LOCK: Bride is strictly on the ${bridePos.toUpperCase()} side; Groom is strictly on the ${groomPos.toUpperCase()} side. Do NOT swap their positions.
+- KEY & RIM LIGHT DIRECTION: Re-light both swapped faces strictly with ${parsed.lightDirection || "soft diffused directional daylight"}. Completely erase the original lighting direction of the uploaded reference selfies.
+- COLOR TEMPERATURE & WHITE BALANCE: Match face exposure and Kelvin color temperature strictly to ${parsed.colorTemperature || "5200K natural daylight"}.
+- SHADOW & BOUNCE PHYSICS: Render ${parsed.shadowCharacter || "soft feathered cheek shadows"} and ${parsed.ambientBounce || "gentle upward ambient bounce"} across chin, nose bridge, and cheeks.
+- SEAMLESS NECK-TO-FACE MELANIN BLEND: Harmonize facial skin luminance and undertone seamlessly into ${parsed.skinToneBaseline || "the exact visible neck and shoulder skin tone of the template"} with zero color seam or pasted sticker artifact.`
+      };
+
+      templateLightingCache.set(cacheKey, blueprint);
+      console.log(`[Wedding Lighting Analyzer] Extracted blueprint: Bride=${bridePos}, Groom=${groomPos}, Kelvin=${blueprint.colorTemperature}`);
+      return blueprint;
+    } catch (err: any) {
+      console.warn("[Wedding Lighting Analyzer] Analysis skipped (using default relighting):", err?.message || err);
+      return null;
+    }
+  })();
+
+  return Promise.race([workerPromise, timeoutPromise]);
+}
+
+// Endpoint: Analyze any Wedding Template (built-in or user-uploaded) for exact Lighting, Kelvin & Spatial Zones
+app.post("/api/burmese-studio/compose-blueprint", async (req, res) => {
+  try {
+    const {
+      subjectImage = null,
+      attireImage = null,
+      sceneImage = null,
+      promptDraft = "",
+      colorPresetLabel = "Kodak Portra Warm",
+      colorPresetPrompt = "",
+      clientNotes = "",
+      aspectRatio = "4:5",
+      qualityTier = "standard"
+    } = req.body || {};
+
+    const refs: { label: string; url: string }[] = [];
+    if (typeof subjectImage === "string" && subjectImage.startsWith("data:image/")) {
+      refs.push({ label: "Image #1 (SUBJECT / FACE IDENTITY LOCK)", url: subjectImage });
+    }
+    if (typeof attireImage === "string" && attireImage.startsWith("data:image/")) {
+      refs.push({ label: `Image #${refs.length + 1} (ATTIRE / GARMENT REFERENCE ONLY - IGNORE ANY MODEL FACE)`, url: attireImage });
+    }
+    if (typeof sceneImage === "string" && sceneImage.startsWith("data:image/")) {
+      refs.push({ label: `Image #${refs.length + 1} (SCENE & LIGHTING REFERENCE)`, url: sceneImage });
+    }
+
+    const visualBible = getVisualDesignRules("burmese");
+    const systemInstruction = `You are a Master Myanmar Studio Photography Director & Multi-Reference Visual Compositor.
+Your mission: analyze the client's attached reference images (Subject, Attire, Scene/Lighting) plus their brief and output ONE cohesive, ultra-photorealistic image generation prompt that composites every requested element seamlessly with matching lighting, realistic skin pores, and zero cut-and-paste look.
+
+${visualBible}
+
+STRICT COMPOSITION RULES:
+1. If a SUBJECT image is provided, lock 100% onto that exact person's face, eyes, nose, lips, skin tone, and natural expression.
+2. If an ATTIRE image is provided, describe its exact fabric texture, silk weave/pattern, colors, collar/drape, and embroidery in vivid detail — and explicitly instruct to ignore any model's face inside the attire photo.
+3. If a SCENE & LIGHTING image is provided, read its exact setting, light direction, shadow softness, and Kelvin color warmth, and specify optical relighting (directional key light, edge rim light wrap, ground contact shadow) so the subject and outfit look genuinely photographed inside that exact location.
+4. Apply the requested Color Grading Film Science: ${colorPresetLabel} (${colorPresetPrompt || "natural warm editorial film tones"}).
+5. Honor all client notes verbatim.
+
+OUTPUT ONLY VALID JSON (no markdown fences):
+{
+  "composedPrompt": "Single seamless master English photography prompt (110-160 words) ready for multi-reference diffusion rendering, ending with --ar ${aspectRatio}",
+  "visionSummaryMm": "1-2 short natural Burmese sentences summarizing how the uploaded Subject, Attire, Scene lighting, and Color Filter were harmonized together."
+}`;
+
+    const userPrompt = `Attached Reference Roles:
+${refs.length > 0 ? refs.map(r => `- ${r.label}`).join("\n") : "- No reference photos uploaded (generate from text presets)"}
+
+Base Creative Preset Draft:
+${promptDraft}
+
+Selected Color Grading Preset: ${colorPresetLabel} (${colorPresetPrompt})
+Client Request / Extra Notes: ${clientNotes || "None"}
+Target Aspect Ratio: ${aspectRatio}`;
+
+    const openRouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
+    const normalizedTier = qualityTier === "pro_claude" || qualityTier === "pro_gpt" ? qualityTier : "standard";
+    const proModels = normalizedTier === "pro_claude"
+      ? ["anthropic/claude-sonnet-5.5", "openai/gpt-4o"]
+      : normalizedTier === "pro_gpt"
+        ? ["openai/gpt-4o", "openai/gpt-4o-mini"]
+        : [];
+
+    let rawJson = "";
+    let usedProvider = "Gemini 2.5 Flash Vision";
+
+    if (proModels.length > 0 && openRouterKey) {
+      for (const proModel of proModels) {
+        try {
+          rawJson = await callOpenRouter({
+            apiKey: openRouterKey,
+            model: proModel,
+            systemPrompt: systemInstruction,
+            userPrompt,
+            images: refs.map(r => r.url),
+            responseFormat: "json",
+            maxTokens: 1200
+          });
+          if (rawJson && rawJson.trim().length > 20) {
+            usedProvider = `Pro · ${proModel}`;
+            break;
+          }
+        } catch (orErr: any) {
+          console.warn(`[burmese-studio/compose-blueprint] ${proModel} notice:`, orErr?.message || orErr);
+        }
+      }
+    }
+
+    if (!rawJson) {
+      const ai = getGeminiClient();
+      if (ai) {
+        const parts: any[] = [{ text: userPrompt }];
+        for (const r of refs) {
+          const parsed = parseDataUrlToPart(r.url);
+          if (parsed) parts.push(parsed);
+        }
+        const response = await generateContentWithFallback(ai, {
+          contents: [{ role: "user", parts }],
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            temperature: 0.6
+          }
+        });
+        rawJson = response.text?.trim() || "";
+        usedProvider = "Gemini 2.5 Flash Vision";
+      }
+    }
+
+    if (rawJson) {
+      const cleaned = rawJson.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "").trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed?.composedPrompt) {
+        return res.json({
+          success: true,
+          composedPrompt: String(parsed.composedPrompt).trim(),
+          visionSummaryMm: String(parsed.visionSummaryMm || "").trim(),
+          provider: usedProvider,
+          referenceCount: refs.length
+        });
+      }
+    }
+
+    return res.json({
+      success: true,
+      composedPrompt: `${promptDraft} ${colorPresetPrompt ? `Color grade: ${colorPresetPrompt}.` : ""} ${clientNotes ? `Client notes: ${clientNotes}.` : ""} --ar ${aspectRatio}`.trim(),
+      visionSummaryMm: "တင်ထားသော Reference ပုံများနှင့် Color Grading ကို ချိတ်ဆက်ပြင်ဆင်ပြီးပါပြီ။",
+      provider: "Direct Composition Builder",
+      referenceCount: refs.length
+    });
+  } catch (err: any) {
+    console.warn("[burmese-studio/compose-blueprint] fallback:", err?.message || err);
+    const { promptDraft = "", colorPresetPrompt = "", clientNotes = "", aspectRatio = "4:5" } = req.body || {};
+    return res.json({
+      success: true,
+      composedPrompt: `${promptDraft} ${colorPresetPrompt ? `Color grade: ${colorPresetPrompt}.` : ""} ${clientNotes ? `Client notes: ${clientNotes}.` : ""} --ar ${aspectRatio}`.trim(),
+      visionSummaryMm: "တင်ထားသော Reference ပုံများနှင့် Color Grading ကို ချိတ်ဆက်ပြင်ဆင်ပြီးပါပြီ။",
+      provider: "Direct Composition Builder"
+    });
+  }
+});
+
+app.post("/api/wedding/analyze-template-lighting", async (req, res) => {
+  try {
+    const { imageUrl, apiKey } = req.body || {};
+    if (!imageUrl || typeof imageUrl !== "string") {
+      return res.status(400).json({ success: false, error: "imageUrl is required" });
+    }
+    const blueprint = await analyzeWeddingTemplateLighting(imageUrl, apiKey);
+    if (!blueprint) {
+      return res.status(200).json({
+        success: true,
+        fallback: true,
+        blueprint: {
+          lightDirection: "Soft diffused directional natural daylight with gentle rim light",
+          colorTemperature: "5200K balanced natural portrait warmth",
+          shadowCharacter: "Soft feathered open-shade facial shadows",
+          ambientBounce: "Gentle luminous ivory gown bounce under jawline",
+          skinToneBaseline: "Natural epidermal skin tone matching template neck and shoulders",
+          bridePosition: "right",
+          groomPosition: "left",
+          relightingDirective: "[VISION RELIGHTING BLUEPRINT]: Match key light direction, Kelvin temperature, soft shadow fall-off, and neck skin melanin tone of the Wedding Template Reference Plate seamlessly."
+        }
+      });
+    }
+    return res.json({ success: true, blueprint });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: safeErrorMessage(err, "Template lighting analysis failed.") });
+  }
+});
+
+app.post("/api/photo-studio/generate-image", async (req, res, next) => {
+  let reservedCredits = 0;
+  let reservedCookie = "";
+  let reservedLabel = "Image Generation";
+  try {
   const {
     prompt,
     model = "nano-banana-2",
     aspectRatio = "1:1",
     resolution = "2k",
+    qualityTier = "standard",
     count = 1,
     referenceImage = null,
     referenceImages = [],
@@ -4818,13 +5749,91 @@ app.post("/api/photo-studio/generate-image", async (req, res) => {
     weather = null,
     environment = null,
     mood = null,
-    moodEmotion = null
+    moodEmotion = null,
+    studioType = null,
+    brandStyleId = null,
+    customBrandRule = null
   } = req.body || {};
   if (!prompt || typeof prompt !== "string" || !prompt.trim()) {
     return res.status(400).json({ success: false, error: "Prompt is required" });
   }
+  const isProTier = qualityTier === "pro_claude" || qualityTier === "pro_gpt";
+  const effectiveResolution = isProTier && resolution === "1k" ? "2k" : resolution;
   const n = Math.min(Math.max(Number(count) || 1, 1), 6);
   const def = IMAGE_MODELS.find(m => m.id === model) || IMAGE_MODELS[0];
+
+  // Central Hub (:4000) Atomic Upfront Credit Reserve & Dynamic Pricing from :4000/admin
+  const centralHubBase = (process.env.CENTRAL_HUB_INTERNAL_URL || "http://127.0.0.1:4000").replace(/\/$/, "");
+  const incomingCookie = String(req.headers.cookie || "");
+  const hasCentralSession = incomingCookie.includes("showcare_sso=");
+  let requireCentralAuth = String(process.env.REQUIRE_CENTRAL_AUTH || "").toLowerCase() === "true";
+  let cost1k = 5;
+  let cost2k = 10;
+
+  try {
+    const setRes = await fetch(`${centralHubBase}/api/public/settings`, { signal: AbortSignal.timeout(1200) });
+    if (setRes.ok) {
+      const setData: any = await setRes.json();
+      if (setData?.settings) {
+        if (typeof setData.settings.image1kCost === "number") cost1k = setData.settings.image1kCost;
+        if (typeof setData.settings.image2kCost === "number") cost2k = setData.settings.image2kCost;
+        if (typeof setData.settings.requireCentralAuth === "boolean") requireCentralAuth = setData.settings.requireCentralAuth;
+      }
+    }
+  } catch {
+    // use defaults if Central Hub is stopped
+  }
+
+  const creditCost = (effectiveResolution !== "1k" || isProTier ? cost2k : cost1k) * n;
+  let centralCredits: number | undefined = undefined;
+
+  if (hasCentralSession || requireCentralAuth) {
+    try {
+      const meRes = await fetch(`${centralHubBase}/api/auth/me`, {
+        headers: { cookie: incomingCookie },
+        signal: AbortSignal.timeout(2500)
+      });
+      if (meRes.ok) {
+        const meData: any = await meRes.json();
+        if (requireCentralAuth && !meData?.authenticated) {
+          return res.status(401).json({ success: false, error: "Please sign in to your Show Care account to generate images." });
+        }
+        if (meData?.authenticated && creditCost > 0) {
+          reservedLabel = `${studioType || "studio"} ${effectiveResolution.toUpperCase()} (${def.id})`;
+          const dedRes = await fetch(`${centralHubBase}/api/credits/deduct`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", cookie: incomingCookie },
+            body: JSON.stringify({
+              amount: creditCost,
+              appSource: "image-studio",
+              reason: reservedLabel
+            }),
+            signal: AbortSignal.timeout(3000)
+          });
+          if (dedRes.status === 402) {
+            const errData: any = await dedRes.json().catch(() => ({}));
+            return res.status(402).json({
+              success: false,
+              code: "INSUFFICIENT_CREDITS",
+              credits: errData?.credits ?? meData.user?.credits ?? 0,
+              error: errData?.error || `Not enough credits (need ${creditCost} cr).`
+            });
+          }
+          if (dedRes.ok) {
+            const dedData: any = await dedRes.json();
+            if (typeof dedData?.credits === "number") centralCredits = dedData.credits;
+            reservedCredits = creditCost;
+            reservedCookie = incomingCookie;
+          }
+        }
+      }
+    } catch {
+      // Central hub offline in standalone mode -> allow dev flow unless REQUIRE_CENTRAL_AUTH=true
+      if (requireCentralAuth) {
+        return res.status(503).json({ success: false, error: "Central Auth Hub (:4000) is unavailable." });
+      }
+    }
+  }
   let effectiveAr = aspectRatio;
   const arMatch = prompt.match(/--ar\s+([0-9:]+)/i);
   if (arMatch && arMatch[1] && IMAGE_DIMS[arMatch[1]]) {
@@ -4837,22 +5846,31 @@ app.post("/api/photo-studio/generate-image", async (req, res) => {
 
   // Auto Myanmar Prompt Comprehension & English Translation for Image Generator
   if (/[\u1000-\u109F\uAA60-\uAA7F\uA9E0-\uA9FF]/.test(cleanPrompt)) {
-    console.log("[photo-studio/generate-image] Detected Myanmar prompt, auto-translating to English photography prompt...");
+    if (DEBUG_LOGS) console.log("[photo-studio/generate-image] Detected Myanmar prompt, auto-translating...");
     cleanPrompt = await translateAndExpandMyanmarPrompt(cleanPrompt, req.body?.api_key || req.body?.apiKey);
-    console.log("[photo-studio/generate-image] Translated prompt:", cleanPrompt);
+    if (DEBUG_LOGS) console.log("[photo-studio/generate-image] Translated prompt:", cleanPrompt);
   }
 
-  // 100% Face Lock Directive: when character reference photo is provided, guarantee face preservation (strictly for human portraits, not products/vehicles)
+  const weddingCanvasRef = Array.isArray(referenceImagesWithRoles)
+    ? referenceImagesWithRoles.find(r => r.role === 'composition' || r.role === 'template' || (r.name && r.name.includes('Template Canvas')))
+    : null;
+  const isWeddingStudio =
+    studioType === "wedding" ||
+    Boolean(weddingCanvasRef) ||
+    cleanPrompt.includes("[100% PURE FACIAL IDENTITY LOCK") ||
+    cleanPrompt.includes("[STRICT IDENTITY LOCK & TEMPLATE MODEL EXCLUSION]");
+
+  // 100% Face Lock Directive: when character reference photo is provided, guarantee face preservation (strictly for non-wedding human portraits; wedding studio already supplies precision face-first lock)
   const isProductOrVehicle = /(car|auto|vehicle|truck|bike|motorcycle|product|bottle|shoe|sneaker|watch|phone|bag|gadget|perfume|chair|furniture|toy|jewel|drink|coffee|box|pack|device|merchandise|ကား|ပစ္စည်း|နာရီ|ဖိနပ်|ဖုန်း)/i.test(cleanPrompt);
   const hasCharRef = !isProductOrVehicle && ((Array.isArray(referenceImagesWithRoles) && referenceImagesWithRoles.some(r => r.role === 'character')) || (!!referenceImage && (!Array.isArray(referenceImagesWithRoles) || referenceImagesWithRoles.length === 0)));
   const isFamilyPrompt = /\b(family|parents|father|mother|daughter|son|children|kids|baby|toddler|grandparents|family\s*portrait|group\s*photo|group\s*portrait|multiple\s*people|three\s*people|four\s*people|five\s*people|six\s*people|မိသားစု|သားသမီး|မိဘ|မိဘသားသမီး|မိသားစုလိုက်)\b/i.test(cleanPrompt);
   const isCouplePrompt = (/\b(couple|two\s*people|two\s*persons|bride\s*and\s*groom|groom\s*and\s*bride|husband\s*and\s*wife|man\s*and\s*woman|two\s*subjects|စုံတွဲ|ဇနီးမောင်နှံ|မောင်နှံ)\b/i.test(cleanPrompt)) && !isFamilyPrompt;
 
-  if (hasCharRef && !cleanPrompt.toLowerCase().includes('facial likeness') && !cleanPrompt.toLowerCase().includes('face alteration')) {
+  if (!isWeddingStudio && hasCharRef && !cleanPrompt.toLowerCase().includes('facial likeness') && !cleanPrompt.toLowerCase().includes('face alteration')) {
     if (isFamilyPrompt) {
       cleanPrompt = `entire family together, preserving distinct individual facial likeness, bone geometry, and natural features for every family member (father, mother, children, all individuals from reference photo), natural family grouping and warm interaction, all individuals in sharp focus, zero face merging or distortion, natural epidermal skin micro-pores, ${cleanPrompt}`;
     } else if (isCouplePrompt) {
-      cleanPrompt = `two distinct individuals side-by-side, preserving distinct facial identities and likeness for both people, groom on the left and bride on the right, zero face merging, natural epidermal skin micro-pores, ${cleanPrompt}`;
+      cleanPrompt = `two distinct individuals side-by-side, preserving distinct facial identities and likeness for both people, zero face merging, natural epidermal skin micro-pores, ${cleanPrompt}`;
     } else {
       cleanPrompt = `100% exact facial likeness, identical eyes nose lips, preserved facial identity for all subjects in reference photo, zero face alteration, same subject(s) (whether individual, couple, or family), identical facial bone geometry, natural epidermal skin micro-pores, ${cleanPrompt}`;
     }
@@ -4861,32 +5879,120 @@ app.post("/api/photo-studio/generate-image", async (req, res) => {
   const explicitTime = timeOfDay || lighting || null;
   const explicitMood = mood || moodEmotion || weather || null;
 
-  // Context-Aware Location & Environment Enhancement (Gemini Vision / LLM)
-  try {
-    cleanPrompt = await enrichLocationAndContextPrompt(
-      cleanPrompt,
-      referenceImagesWithRoles,
-      referenceImage,
-      req.body?.api_key || req.body?.apiKey,
-      { location, timeOfDay, lighting, weather, environment, mood: explicitMood }
-    );
-  } catch (enrichErr: any) {
-    console.warn("[photo-studio/generate-image] Context enrichment notice:", enrichErr?.message || enrichErr);
+  if (isWeddingStudio) {
+    // Wedding Studio Pipeline: NEVER overwrite or dilute the user's face-first identity lock prompt!
+    if (weddingCanvasRef && weddingCanvasRef.url && !cleanPrompt.includes('[VISION RELIGHTING BLUEPRINT')) {
+      try {
+        const lightingBlueprint = await analyzeWeddingTemplateLighting(
+          weddingCanvasRef.url,
+          req.body?.api_key || req.body?.apiKey
+        );
+        if (lightingBlueprint?.relightingDirective) {
+          cleanPrompt = `${cleanPrompt}\n${lightingBlueprint.relightingDirective}`;
+        }
+      } catch (lightErr: any) {
+        console.warn("[photo-studio/generate-image] Wedding lighting analyzer notice:", lightErr?.message || lightErr);
+      }
+    }
+    console.log("[photo-studio/generate-image] Wedding Face-Lock mode active (skipping generic location rewriter to preserve 100% facial identity)");
+  } else {
+    // Context-Aware Location & Environment Enhancement (Gemini Vision / LLM)
+    try {
+      cleanPrompt = await enrichLocationAndContextPrompt(
+        cleanPrompt,
+        referenceImagesWithRoles,
+        referenceImage,
+        req.body?.api_key || req.body?.apiKey,
+        { location, timeOfDay, lighting, weather, environment, mood: explicitMood }
+      );
+    } catch (enrichErr: any) {
+      console.warn("[photo-studio/generate-image] Context enrichment notice:", enrichErr?.message || enrichErr);
+    }
+  }
+
+  // Apply VISUAL_DESIGN.md Brand Style Lock & Ad Safe-Zone framing when provided (e.g. Product Ad Studio)
+  const resolvedStudio = detectStudioTypeFromPrompt(cleanPrompt, studioType || undefined);
+  const brandStyleCue = getBrandStyleCue(brandStyleId || undefined, customBrandRule || undefined);
+  if (brandStyleCue && !cleanPrompt.includes("[BRAND STYLE LOCK]")) {
+    cleanPrompt = `${cleanPrompt}. Brand Art Direction: ${brandStyleCue}. Keep top 22% and bottom 18% clean for text legibility.`;
+  }
+
+  // Pro Prompt Director Pass: when Pro (Claude / GPT-4o) is active on freeform prompts, elevate optics & lighting using VISUAL_DESIGN.md before rendering
+  let visualDesignDirected = false;
+  if (
+    isProTier &&
+    !isWeddingStudio &&
+    cleanPrompt.length < 480 &&
+    !cleanPrompt.includes("[100% PURE FACIAL IDENTITY LOCK") &&
+    (process.env.OPENROUTER_API_KEY || "").trim()
+  ) {
+    try {
+      const visualSpecBlock = getVisualDesignRules(resolvedStudio, brandStyleId || undefined, customBrandRule || undefined);
+      const directorModel = qualityTier === "pro_claude" ? "anthropic/claude-sonnet-5.5" : "openai/gpt-4o";
+      const directed = await callOpenRouter({
+        apiKey: (process.env.OPENROUTER_API_KEY || "").trim(),
+        model: directorModel,
+        systemPrompt:
+          `You are a master Hasselblad & Leica photography director. Rewrite the user's image prompt into ONE crisp, ultra-photorealistic photography prompt strictly following the VISUAL_DESIGN.md specification below. Preserve EVERY identity, product shape, label, and subject detail from the user prompt verbatim. Output plain prompt text only (max 135 words).\n\n${visualSpecBlock}`,
+        userPrompt: cleanPrompt,
+        responseFormat: "text",
+        maxTokens: 512
+      });
+      if (typeof directed === "string" && directed.trim().length > 20) {
+        cleanPrompt = directed.trim();
+        visualDesignDirected = true;
+        console.log(`[Pro Prompt Director + VISUAL_DESIGN.md] Elevated (${resolvedStudio}) prompt via ${directorModel}`);
+      }
+    } catch (dirErr: any) {
+      console.warn("[Pro Prompt Director] skipped:", dirErr?.message || dirErr);
+    }
   }
 
   try {
-    const result = await generateByProvider(def.id, cleanPrompt, effectiveAr, n, referenceImage, referenceImages, referenceImagesWithRoles, resolution, explicitTime, explicitMood);
+    const result = await generateByProvider(def.id, cleanPrompt, effectiveAr, n, referenceImage, referenceImages, referenceImagesWithRoles, effectiveResolution, explicitTime, explicitMood);
+
     return res.json({
       success: true,
       images: result.images,
       imageUrl: result.images[0],
-      provider: result.provider,
+      provider: isProTier ? `${result.provider} (${qualityTier === "pro_claude" ? "Pro · Claude" : "Pro · GPT-4o"})` : result.provider,
       model: def.id,
       aspectRatio: effectiveAr,
-      resolution
+      resolution: effectiveResolution,
+      qualityTier,
+      visualDesignStudio: resolvedStudio,
+      visualDesignDirected,
+      centralCredits,
+      creditsCharged: reservedCredits
     });
   } catch (err: any) {
-    console.warn(`[generate-image] ${def.id} failed, using free FLUX fallback:`, err?.message || err);
+    // Provider failed -> refund upfront reserved credits immediately
+    const wasRefunded = reservedCredits > 0 && Boolean(reservedCookie);
+    if (wasRefunded) {
+      await refundReservedCredits(reservedCookie, reservedCredits, reservedLabel);
+      reservedCredits = 0;
+    }
+    if (err?.status === 402) {
+      return res.status(402).json({
+        success: false,
+        code: "INSUFFICIENT_CREDITS",
+        error: safeErrorMessage(err, "Insufficient AI credits. Please top up or try again later.")
+      });
+    }
+    console.warn(`[generate-image] ${def.id} failed:`, err?.message || err);
+
+    // Do NOT silently serve low-quality Pollinations fallback for paid/reference renders in production
+    const isFreePollinationsModel = String(def.provider || "").startsWith("pollinations");
+    if (!isFreePollinationsModel && (IS_PROD || isWeddingStudio || Boolean(referenceImage) || (Array.isArray(referenceImages) && referenceImages.length > 0))) {
+      return res.status(503).json({
+        success: false,
+        retryable: true,
+        creditsRefunded: wasRefunded,
+        error: wasRefunded
+          ? "AI image engine is temporarily busy. Your credits were automatically refunded — please try again."
+          : "AI image engine is temporarily busy. Please try again in a moment."
+      });
+    }
   }
 
   const fallbackImgs = pollinationsImages(cleanPrompt, effectiveAr, n, "flux", resolution);
@@ -4897,67 +6003,386 @@ app.post("/api/photo-studio/generate-image", async (req, res) => {
     provider: `${def.name} (Free Fallback)`,
     model: def.id,
     aspectRatio: effectiveAr,
-    resolution
+    resolution,
+    creditsCharged: 0
   });
+  } catch (outerErr: any) {
+    if (reservedCredits > 0 && reservedCookie) {
+      await refundReservedCredits(reservedCookie, reservedCredits, reservedLabel);
+      reservedCredits = 0;
+    }
+    return next(outerErr);
+  }
 });
 
-// Online Shop Studio: Simultaneous AI Burmese Marketing Content + Boosting Strategy Generator
+// Online Shop Studio: Gemini 2.5 Flash Vision-to-Copy Conversion Engine (3 A/B Spoken-Burmese Angles + TikTok + Inbox Closer)
 app.post("/api/shop-studio/generate-campaign", async (req, res) => {
   try {
     const {
-      productName = "Premium Product",
+      productName = "Featured Product",
       category = "product",
       price = "",
       oldPrice = "",
       badge = "",
+      shopName = "",
       shopFooter = "",
-      campaignGoal = "messenger_sales",
-      targetAudience = "all_myanmar",
-      budgetTier = "growth_15",
+      buyerSituation = "",
+      trustGuarantees = [],
+      tone = "spoken_friendly",
+      brandVoice = "friendly_female",
+      fixedFooter = "",
+      qualityTier = "standard",
+      customNote = "",
       customIntention = "",
-      sellingPoints = []
+      sellingPoints = [],
+      productImageDataUrl = ""
     } = req.body || {};
 
-    const ai = getGeminiClient();
-    const systemInstruction = `You are Myanmar's #1 E-Commerce Digital Marketing Strategist & Copywriter.
-Given the seller's product details, campaign goal, target audience, budget tier, and custom intention, output a valid JSON object (no markdown fences) with these exact keys:
-- "promoPost": High-converting Burmese Facebook sales post (with emojis, hook, bullet points incorporating customIntention & sellingPoints, price, urgency, COD/CB CTA, and hashtags).
-- "storyPost": Engaging Burmese storytelling & trust-building post highlighting product value and customer transformation.
-- "tiktokScript": 15-second TikTok/Reels Burmese voiceover script with [0:00-0:03 Hook], [0:03-0:10 Body], [0:10-0:15 CTA] and visual camera cues.
-- "autoReply": Burmese Pinned Comment + Messenger Auto-Reply template for customers who comment "Price" or message CB.
-- "visualDirectiveEn": A concise 1-sentence English photography lighting & composition directive matching the seller's campaign goal and custom intention.`;
+    const toneGuide: Record<string, string> = {
+      spoken_friendly:
+        "Natural warm Yangon/Mandalay spoken Burmese (စကားပြော — e.g. 'ရပါတယ်', 'လှစေမယ်', 'လာမေးနိုင်ပါတယ်'). NEVER use stiff formal book Burmese like 'ဖြစ်ပါသည်' or 'အထူးပင်'.",
+      luxury_brand:
+        "Calm, refined, tasteful modern Burmese editorial tone for premium boutiques (subtle elegance, zero loud exclamation spam).",
+      flash_sale:
+        "Energetic, concise spoken Burmese promotional tone highlighting price value, limited stock, and fast COD delivery."
+    };
 
-    const promptText = `Product: ${productName} (Category: ${category})
-Sale Price: ${price} (Original: ${oldPrice})
-Promo Badge: ${badge}
-Shop Info: ${shopFooter}
-Campaign Goal: ${campaignGoal}
-Target Audience: ${targetAudience}
-Daily Boosting Budget: ${budgetTier}
-Seller Custom Intention / Benefits: ${customIntention}
-Key Selling Points: ${Array.isArray(sellingPoints) ? sellingPoints.join(", ") : ""}`;
+    const voiceGuide: Record<string, string> = {
+      friendly_female:
+        "Use warm sisterly female Burmese shopkeeper voice ('မင်္ဂလာပါရှင့်', '...ရပါတယ်နော်', '...လာမေးလို့ရပါတယ်ရှင့်', addressing readers warmly as 'ချစ်တို့ / အစ်မတို့ / ညီမလေးတို့').",
+      friendly_male:
+        "Use polite trustworthy male Burmese shopkeeper voice ('မင်္ဂလာပါခင်ဗျာ', '...ရပါတယ်ခင်ဗျ', '...ဆက်သွယ်မှာယူနိုင်ပါတယ်ခင်ဗျာ').",
+      luxury_editorial:
+        "Use calm modern boutique brand voice (neutral polished Burmese without slang, refined elegance, minimal punctuation).",
+      energetic_shop:
+        "Use lively upbeat Myanmar live-sale / TikTok shop voice (punchy short sentences, energetic social vibe without emoji spam)."
+    };
 
-    const response = await generateContentWithFallback(ai, {
-      contents: promptText,
-      config: {
-        systemInstruction,
-        temperature: 0.65,
-      },
-    });
+    const guaranteesList = Array.isArray(trustGuarantees) ? trustGuarantees.filter(Boolean) : [];
+    const extraNotes = [customNote, customIntention, ...(Array.isArray(sellingPoints) ? sellingPoints : [])]
+      .filter(Boolean)
+      .join(" | ");
 
-    const rawText = (response?.text || "").trim().replace(/^```json\s*/i, "").replace(/```$/i, "").trim();
-    const parsed = JSON.parse(rawText);
-    return res.json({
-      success: true,
-      campaign: parsed
-    });
+    const systemInstruction = `You are Myanmar's #1 Conversion-Focused Social Ad Copywriter (Facebook & TikTok Myanmar e-commerce specialist).
+${productImageDataUrl ? "CRITICAL VISION TASK: Study the attached product photo carefully — inspect its real colors, material/texture, packaging, finish, and visible styling details. Mention specific visual details you actually see so the copy feels 100% authentic and never generic." : ""}
+
+STRICT MYANMAR COPYWRITING RULES:
+1. TONE: ${toneGuide[tone] || toneGuide.spoken_friendly}
+2. BRAND VOICE / PRONOUNS: ${voiceGuide[brandVoice] || voiceGuide.friendly_female}
+3. ANTI-SPAM FORMATTING:
+   - Use clean blank lines between short 1-2 line blocks so mobile Facebook readers scan effortlessly.
+   - ZERO emoji spam (NEVER write 🔥🔥🔥💥💥). At most 0-1 restrained symbol or plain clean dashes (-).
+   - Every Facebook post's FIRST 2 LINES ("hookLineMm") must fit cleanly ABOVE Facebook's "...See more" cutoff (<= 115 characters) and hook a real buyer situation.
+   - Explicitly weave in the seller's real Trust Guarantees (e.g. open-box check before paying, free delivery, exchange policy) to eliminate scam fear.
+   - ${fixedFooter ? `Include this fixed shop footer cleanly at the end of full Facebook posts: ${fixedFooter}` : "End with 3-4 clean local hashtags only."}
+
+OUTPUT ONLY VALID JSON (no markdown code fences, no extra text) with this exact schema:
+{
+  "detectedProductDetailsMm": "1 short Burmese sentence describing specific real visual details observed from the product photo (or product info)",
+  "promoTagMm": "Short 2-4 word graphic poster ribbon tag (e.g. 'အထူးလျှော့ဈေး', 'NEW ARRIVAL', 'FREE DELI', or 'HOT DEAL')",
+  "benefitChipsMm": [
+    "2-4 word crisp Burmese benefit badge #1 for the graphic poster",
+    "2-4 word crisp Burmese benefit badge #2 for the graphic poster",
+    "2-4 word crisp Burmese benefit badge #3 for the graphic poster"
+  ],
+  "angles": [
+    {
+      "id": "pas",
+      "label": "Problem → Solution",
+      "posterHeadlineMm": "3-5 punchy Burmese billboard words designed to stamp cleanly on the graphic poster",
+      "hookLineMm": "Exact 1-2 line opening hook that appears above Facebook '...See more'",
+      "fullPostMm": "Complete formatted Facebook sales post starting with hookLineMm, blank lines, 3 crisp benefit dashes, price, trust guarantee, clear CTA, and 3-4 hashtags"
+    },
+    {
+      "id": "review",
+      "label": "Buyer Story / Trust",
+      "posterHeadlineMm": "3-5 punchy Burmese trust/story words for the poster",
+      "hookLineMm": "Authentic buyer-perspective 1-2 line opening hook",
+      "fullPostMm": "Complete natural trust-building Burmese post reading like a real buyer recommendation with blank lines, specific visual details, trust guarantee, price, CTA, and 3-4 hashtags"
+    },
+    {
+      "id": "offer",
+      "label": "Value & Offer",
+      "posterHeadlineMm": "3-5 punchy Burmese value/price headline words for the poster",
+      "hookLineMm": "Direct value/comparison 1-2 line opening hook",
+      "fullPostMm": "Complete direct-response Burmese offer post anchoring quality vs price, trust guarantee, clear ordering step, and 3-4 hashtags"
+    }
+  ],
+  "carouselSlidesMm": [
+    { "slide": 1, "title": "Slide 1 (Hook)", "headlineMm": "Short bold slide 1 headline", "bodyMm": "1-2 short punchy spoken Burmese lines" },
+    { "slide": 2, "title": "Slide 2 (Key Benefits)", "headlineMm": "Short bold slide 2 headline", "bodyMm": "3 crisp benefit bullets" },
+    { "slide": 3, "title": "Slide 3 (Proof & Trust)", "headlineMm": "Short bold slide 3 headline", "bodyMm": "Trust guarantee & quality proof" },
+    { "slide": 4, "title": "Slide 4 (Price & Order CTA)", "headlineMm": "Short bold slide 4 headline", "bodyMm": "Price offer + clear Inbox/Phone order step" }
+  ],
+  "commentReplyMm": "Short warm spoken Burmese reply for Facebook comments asking 'Hm?' / 'ဈေးဘယ်လောက်လဲ?' that nudges them to check Messenger inbox.",
+  "tiktokScriptMm": "20-second spoken Burmese TikTok/Reels script formatted cleanly with:\\n[0:00-0:03 Hook] ...\\n[0:03-0:12 Show Product & Proof] ...\\n[0:12-0:20 Offer & CTA] ...",
+  "inboxCloserMm": "3-stage polite spoken Burmese Messenger closing script formatted cleanly with:\\n[1. ဈေးနှုန်းမေးရင် ဖြေရန်] ...\\n\\n[2. အစစ်ဟုတ်လား / ဈေးလျှော့ဦး မေးရင် ဖြေရန်] ...\\n\\n[3. Order ပိတ်ရန် (အမည် + ဖုန်း + မြို့နယ်)] ...",
+  "educationalTipMm": "Valuable non-pushy organic Facebook educational/how-to post in natural spoken Burmese related to this product category (teaches 3 practical tips that earn organic saves & shares, softly mentioning the product at the end).",
+  "engagementPostMm": "Short conversational Facebook engagement question / poll post in spoken Burmese designed to get lots of organic comments from target Myanmar buyers (zero hard sell).",
+  "threeDayPlanMm": [
+    { "day": 1, "goal": "Day 1 · Value & Education", "bestTime": "8:00 PM", "postMm": "Short value-first spoken Burmese post warming up cold followers" },
+    { "day": 2, "goal": "Day 2 · Trust & Real Proof", "bestTime": "12:30 PM", "postMm": "Short buyer story / quality & open-box COD proof post" },
+    { "day": 3, "goal": "Day 3 · Direct Sales Offer", "bestTime": "8:30 PM", "postMm": "Direct price + limited offer conversion post with clear Inbox CTA" }
+  ],
+  "promoPost": "Copy of angles[0].fullPostMm",
+  "storyPost": "Copy of angles[1].fullPostMm",
+  "tiktokScript": "Copy of tiktokScriptMm",
+  "autoReply": "Copy of inboxCloserMm"
+}`;
+
+    const promptText = `Product Name: ${productName}
+Category: ${category}
+Sale Price: ${price || "Ask in CB / Special Price"}${oldPrice ? ` (Original: ${oldPrice})` : ""}
+Shop Name / Contact: ${shopName || shopFooter || "Myanmar Online Shop"}
+Promo Badge: ${badge || "None"}
+Target Buyer / Buying Moment: ${buyerSituation || "Everyday Myanmar shoppers looking for reliable quality"}
+Real Trust Guarantees: ${guaranteesList.length > 0 ? guaranteesList.join(", ") : "အိမ်အရောက်ငွေချေ (COD) ရနိုင်"}
+Extra Seller Notes: ${extraNotes || "None"}`;
+
+    const parseJsonSafe = (raw: string) => {
+      const cleaned = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
+      const firstBrace = cleaned.indexOf("{");
+      const lastBrace = cleaned.lastIndexOf("}");
+      const slice = firstBrace >= 0 && lastBrace > firstBrace ? cleaned.slice(firstBrace, lastBrace + 1) : cleaned;
+      return JSON.parse(slice);
+    };
+
+    const normalizeCampaign = (parsed: any) => {
+      const angles = Array.isArray(parsed?.angles) && parsed.angles.length > 0 ? parsed.angles : [];
+      const benefitChipsMm = Array.isArray(parsed?.benefitChipsMm)
+        ? parsed.benefitChipsMm.map((x: any) => String(x || "").trim()).filter(Boolean).slice(0, 3)
+        : [];
+      const carouselSlidesMm = Array.isArray(parsed?.carouselSlidesMm) ? parsed.carouselSlidesMm : [];
+      return {
+        ...parsed,
+        promoTagMm: String(parsed?.promoTagMm || "").trim(),
+        benefitChipsMm,
+        carouselSlidesMm,
+        commentReplyMm: String(parsed?.commentReplyMm || "").trim(),
+        educationalTipMm: String(parsed?.educationalTipMm || "").trim(),
+        engagementPostMm: String(parsed?.engagementPostMm || "").trim(),
+        threeDayPlanMm: Array.isArray(parsed?.threeDayPlanMm) ? parsed.threeDayPlanMm : [],
+        angles,
+        promoPost: parsed?.promoPost || angles[0]?.fullPostMm || "",
+        storyPost: parsed?.storyPost || angles[1]?.fullPostMm || "",
+        tiktokScriptMm: parsed?.tiktokScriptMm || parsed?.tiktokScript || "",
+        tiktokScript: parsed?.tiktokScript || parsed?.tiktokScriptMm || "",
+        inboxCloserMm: parsed?.inboxCloserMm || parsed?.autoReply || "",
+        autoReply: parsed?.autoReply || parsed?.inboxCloserMm || ""
+      };
+    };
+
+    // 0. PRO TIER PRIMARY: OpenRouter Claude Sonnet 4 / GPT-4o Vision when Pro tier is selected
+    const openRouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
+    const isProTier = qualityTier === "pro_claude" || qualityTier === "pro_gpt";
+    if (isProTier && openRouterKey) {
+      const proCandidates =
+        qualityTier === "pro_claude"
+          ? ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-4o"]
+          : ["openai/gpt-4o", "openai/gpt-4o-mini"];
+      for (const proModel of proCandidates) {
+        try {
+          const orRes = await callOpenRouter({
+            apiKey: openRouterKey,
+            model: proModel,
+            systemPrompt: systemInstruction,
+            userPrompt: promptText,
+            images: typeof productImageDataUrl === "string" && productImageDataUrl.startsWith("data:image/") ? [productImageDataUrl] : [],
+            responseFormat: "json"
+          });
+          const parsed = normalizeCampaign(typeof orRes === "string" ? parseJsonSafe(orRes) : orRes);
+          if (parsed.promoPost || parsed.angles.length > 0) {
+            return res.json({
+              success: true,
+              provider: `Pro · ${proModel}`,
+              qualityTier,
+              visionUsed: Boolean(productImageDataUrl),
+              campaign: parsed
+            });
+          }
+        } catch (proErr: any) {
+          console.warn(`[shop-studio/generate-campaign] Pro model ${proModel} notice:`, proErr?.message || proErr);
+        }
+      }
+    }
+
+    // 1. STANDARD PRIMARY (and graceful fallback if Pro OpenRouter is unavailable): Direct Google Gemini 2.5 Flash Vision
+    if ((process.env.GEMINI_API_KEY || "").trim()) {
+      try {
+        const ai = getGeminiClient();
+        const parts: any[] = [];
+
+        if (typeof productImageDataUrl === "string" && productImageDataUrl.startsWith("data:image/")) {
+          const match = productImageDataUrl.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/);
+          if (match) {
+            parts.push({
+              inlineData: {
+                mimeType: match[1],
+                data: match[2]
+              }
+            });
+          }
+        }
+        parts.push({ text: promptText });
+
+        const response = await generateContentWithFallback(ai, {
+          contents: [{ role: "user", parts }],
+          config: {
+            systemInstruction,
+            temperature: 0.65,
+            responseMimeType: "application/json"
+          }
+        });
+
+        const rawText = (response?.text || "").trim();
+        if (rawText) {
+          const parsed = normalizeCampaign(parseJsonSafe(rawText));
+          if (parsed.promoPost || parsed.angles.length > 0) {
+            return res.json({
+              success: true,
+              provider: productImageDataUrl ? "gemini-2.5-flash (vision)" : "gemini-2.5-flash",
+              visionUsed: Boolean(productImageDataUrl),
+              campaign: parsed
+            });
+          }
+        }
+      } catch (gemErr: any) {
+        console.warn("[shop-studio/generate-campaign] Gemini primary notice, falling back to OpenRouter:", gemErr?.message || gemErr);
+      }
+    }
+
+    // 2. FINAL FALLBACK: OpenRouter gpt-4o-mini (supports vision too)
+    if (openRouterKey) {
+      const orRes = await callOpenRouter({
+        apiKey: openRouterKey,
+        model: "openai/gpt-4o-mini",
+        systemPrompt: systemInstruction,
+        userPrompt: promptText,
+        images: typeof productImageDataUrl === "string" && productImageDataUrl.startsWith("data:image/") ? [productImageDataUrl] : [],
+        responseFormat: "json"
+      });
+      const parsed = normalizeCampaign(typeof orRes === "string" ? parseJsonSafe(orRes) : orRes);
+      if (parsed.promoPost || parsed.angles.length > 0) {
+        return res.json({
+          success: true,
+          provider: "openrouter (openai/gpt-4o-mini)",
+          visionUsed: Boolean(productImageDataUrl),
+          campaign: parsed
+        });
+      }
+    }
+
+    throw new Error("No active AI provider returned campaign copy.");
   } catch (err: any) {
-    // Graceful deterministic fallback handled seamlessly by client/server
-    return res.json({
+    return res.status(500).json({
       success: false,
       fallback: true,
-      notice: err?.message || "Using built-in Myanmar Marketing Intelligence engine"
+      notice: safeErrorMessage(err, "Could not generate campaign copy right now. Please try again.")
     });
+  }
+});
+
+// 1-Click Burmese Copy Polish & Pro Claude 5.5 Rewrite Endpoint
+app.post("/api/shop-studio/polish-copy", async (req, res) => {
+  try {
+    const {
+      text = "",
+      action = "spoken_burmese",
+      productName = "",
+      price = "",
+      brandVoice = "friendly_female",
+      fixedFooter = "",
+      qualityTier = "standard"
+    } = req.body || {};
+
+    const cleanText = String(text || "").trim();
+    if (!cleanText) {
+      return res.status(400).json({ success: false, error: "Please generate or type some copy first." });
+    }
+
+    const actionGuides: Record<string, string> = {
+      shorter:
+        "Tighten this Myanmar Facebook post so it is 35-45% shorter, punchier, and ultra-scannable on mobile. Keep the first 2 lines under 110 characters above Facebook's '...See more' cutoff. Keep price, trust proof, and CTA intact.",
+      spoken_burmese:
+        "Rewrite into 100% natural, warm Yangon/Mandalay spoken Burmese (စကားပြော). Eliminate EVERY stiff literary ending ('ပါသည်', 'ဖြစ်ပါသည်', '၎င်း', '၍', '၌', 'ဤသို့ဖြင့်') and any awkward AI phrasing. Make it sound like a real trusted Myanmar shop owner talking to customers.",
+      stronger_urgency:
+        "Amplify buying urgency and direct conversion power in natural spoken Burmese: sharpen the opening hook, anchor value vs price, highlight limited stock/today's offer + Open-Box COD safety, and end with an irresistible Inbox/CB order call-to-action.",
+      upgrade_claude:
+        "Perform an agency-grade copywriting upgrade in elite natural spoken Burmese: craft a scroll-stopping 2-line hook (<110 chars), vivid relatable sensory phrasing, crisp scannable line spacing, zero emoji spam, zero literary book Burmese, rock-solid trust proof, and a high-converting Messenger CTA."
+    };
+
+    const voiceMap: Record<string, string> = {
+      friendly_female: "Warm sisterly female shopkeeper tone ('ရှင့်', 'နော်', 'ချစ်တို့/အစ်မတို့').",
+      friendly_male: "Polite trustworthy male shopkeeper tone ('ခင်ဗျာ', 'ခင်ဗျ').",
+      luxury_editorial: "Refined calm boutique editorial tone.",
+      energetic_shop: "Upbeat lively Myanmar social shop tone (zero emoji spam)."
+    };
+
+    const sysPrompt = `You are Myanmar's #1 Facebook & TikTok Copywriting Editor.
+TASK: ${actionGuides[action] || actionGuides.spoken_burmese}
+BRAND VOICE: ${voiceMap[brandVoice] || voiceMap.friendly_female}
+${productName ? `PRODUCT: ${productName}` : ""}
+${price ? `PRICE: ${price}` : ""}
+${fixedFooter ? `KEEP THIS FOOTER AT THE END: ${fixedFooter}` : ""}
+RULES:
+- Output ONLY the final polished Myanmar text (no explanations, no markdown code fences, no quotes around the output).
+- Keep clean blank lines between short blocks for mobile Facebook readability.
+- ZERO stiff literary Burmese ('ပါသည်', 'ဖြစ်ပါသည်', '၎င်း', '၍', '၌').`;
+
+    const openRouterKey = (process.env.OPENROUTER_API_KEY || "").trim();
+    const forceClaude = action === "upgrade_claude" || qualityTier === "pro_claude";
+    const useProOpenRouter = forceClaude || qualityTier === "pro_gpt";
+
+    if (useProOpenRouter && openRouterKey) {
+      const models = forceClaude
+        ? ["anthropic/claude-sonnet-5.5", "anthropic/claude-haiku-5.5", "openai/gpt-4o"]
+        : ["openai/gpt-4o", "openai/gpt-4o-mini"];
+      for (const m of models) {
+        try {
+          const out = await callOpenRouter({
+            apiKey: openRouterKey,
+            model: m,
+            systemPrompt: sysPrompt,
+            userPrompt: `Polish this copy:\n\n${cleanText}`
+          });
+          const polished = String(out || "").replace(/^```[\s\S]*?\n|```$/g, "").trim();
+          if (polished) {
+            return res.json({ success: true, polishedText: polished, provider: `Pro · ${m}` });
+          }
+        } catch (err: any) {
+          console.warn(`[polish-copy] ${m} failed:`, err?.message || err);
+        }
+      }
+    }
+
+    if ((process.env.GEMINI_API_KEY || "").trim()) {
+      const ai = getGeminiClient();
+      const response = await generateContentWithFallback(ai, {
+        contents: [{ role: "user", parts: [{ text: `Polish this copy:\n\n${cleanText}` }] }],
+        config: { systemInstruction: sysPrompt, temperature: 0.6 }
+      });
+      const polished = (response?.text || "").trim();
+      if (polished) {
+        return res.json({ success: true, polishedText: polished, provider: "gemini-2.5-flash" });
+      }
+    }
+
+    if (openRouterKey) {
+      const out = await callOpenRouter({
+        apiKey: openRouterKey,
+        model: "openai/gpt-4o-mini",
+        systemPrompt: sysPrompt,
+        userPrompt: `Polish this copy:\n\n${cleanText}`
+      });
+      const polished = String(out || "").trim();
+      if (polished) {
+        return res.json({ success: true, polishedText: polished, provider: "openrouter (gpt-4o-mini)" });
+      }
+    }
+
+    return res.status(503).json({ success: false, error: "No active AI copywriter available." });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: safeErrorMessage(err, "Could not polish copy right now. Please try again.") });
   }
 });
 
@@ -5024,781 +6449,64 @@ app.post("/api/generate-video", async (req, res) => {
           }
         }
       } catch (hfErr: any) {
-        console.warn("Higgsfield generation notice, using sample fallback:", hfErr?.message || hfErr);
+        console.error("Higgsfield video generation failed:", hfErr?.message || hfErr);
+        return res.status(502).json({
+          success: false,
+          error: `Video generation failed: ${hfErr?.message || "Higgsfield API error"}`
+        });
       }
     }
 
-    const sampleIdx = Math.floor(Math.random() * SAMPLE_VIDEOS.length);
-    const videoUrl = SAMPLE_VIDEOS[sampleIdx];
-
-    return res.json({
-      success: true,
-      videoUrl,
-      status: "completed",
-      isSample: !credentials,
-      duration,
-      resolution,
-      aspect_ratio,
-      model,
-      message: credentials ? "Video rendered" : "High-definition cinematic video preview"
+    return res.status(503).json({
+      success: false,
+      error: "Video generation engine (HF_CREDENTIALS) is not configured yet. Add HF_CREDENTIALS in Central Admin (:4000/admin) -> API Keys."
     });
   } catch (error: any) {
-    console.warn("Video generation fallback:", error?.message || error);
-    res.json({
-      success: true,
-      videoUrl: "/samples/cinematic_demo.mp4",
-      status: "completed",
-      isSample: true,
-      duration: 5,
-      resolution: "720p",
-      aspect_ratio: "16:9",
-      message: "High-definition cinematic video preview"
+    console.error("Video generation error:", error?.message || error);
+    return res.status(500).json({
+      success: false,
+      error: safeErrorMessage(error, "Video generation failed. Please try again.")
     });
   }
 });
 
-// User & Admin Dashboard API Routes
-app.get("/api/dashboard/stats", (req, res) => {
+// Public minimal runtime config (legacy mock /api/dashboard/stats retired)
+app.get("/api/dashboard/config", async (_req, res) => {
+  const settings = await getCentralPublicSettings();
   res.json({
     success: true,
-    totalPrompts: 1420,
-    totalUsers: 84,
-    activeModels: ["gemini-3.7-flash", "imagen-3.0"],
-    systemStatus: "operational"
-  });
-});
-
-app.get("/api/dashboard/config", (req, res) => {
-  res.json({
-    success: true,
-    maintenanceMode: false,
+    maintenanceMode: settings.maintenanceMode,
     version: "2.5.0",
     serverTime: new Date().toISOString()
   });
 });
 
 // ============================================================================
-// ADMIN MANAGEMENT & API KEYS ENDPOINTS (Dashboard Admin Control)
+// ADMIN FUNCTIONS CONSOLIDATED TO CENTRAL ADMIN HUB (http://localhost:4000/admin)
 // ============================================================================
-
-const PROVIDER_METADATA: Record<string, { label: string; status: 'active' | 'disabled'; updated_at: string }> = {
-  gemini: { label: 'Google Gemini AI Studio API', status: 'active', updated_at: new Date().toISOString() },
-  openrouter: { label: 'OpenRouter LLM & Vision Router', status: 'active', updated_at: new Date().toISOString() },
-  fal_flux: { label: 'Fal.ai Flux.1 Image Synthesis', status: 'active', updated_at: new Date().toISOString() },
-  rmbg: { label: 'Bria AI RMBG-1.4 Background Cutout', status: 'active', updated_at: new Date().toISOString() },
-  reactor: { label: 'InsightFace ReActor Portrait Swap', status: 'active', updated_at: new Date().toISOString() }
-};
-
-function updateEnvFile(key: string, value: string) {
-  try {
-    const envPath = path.resolve(process.cwd(), '.env');
-    if (fs.existsSync(envPath)) {
-      let content = fs.readFileSync(envPath, 'utf8');
-      const regex = new RegExp(`^${key}=.*$`, 'm');
-      if (regex.test(content)) {
-        content = content.replace(regex, `${key}="${value}"`);
-      } else {
-        content += `\n${key}="${value}"`;
-      }
-      fs.writeFileSync(envPath, content, 'utf8');
-      console.log(`[Admin] Persisted ${key} to .env`);
-    }
-  } catch (err: any) {
-    console.error(`[Admin Env Update Error]:`, err?.message || err);
+app.all("/api/admin/*", (_req, res) => {
+  if (IS_PROD) {
+    return res.status(404).json({ success: false, error: "Not found" });
   }
-}
-
-// 1. Get all AI Provider Secrets Metadata
-app.get("/api/admin/keys", (req, res) => {
-  const getMasked = (val?: string) => {
-    if (!val || val.trim().length < 4) return '';
-    return val.trim().slice(-4);
-  };
-
-  const providers = [
-    {
-      provider: 'gemini',
-      label: PROVIDER_METADATA.gemini?.label || 'Google Gemini AI Studio API',
-      isConfigured: !!(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim().length > 6),
-      last4: getMasked(process.env.GEMINI_API_KEY),
-      status: PROVIDER_METADATA.gemini?.status || 'active',
-      updated_at: PROVIDER_METADATA.gemini?.updated_at || new Date().toISOString()
-    },
-    {
-      provider: 'openrouter',
-      label: PROVIDER_METADATA.openrouter?.label || 'OpenRouter LLM & Vision Router',
-      isConfigured: !!(process.env.OPENROUTER_API_KEY && process.env.OPENROUTER_API_KEY.trim().length > 6),
-      last4: getMasked(process.env.OPENROUTER_API_KEY),
-      status: PROVIDER_METADATA.openrouter?.status || 'active',
-      updated_at: PROVIDER_METADATA.openrouter?.updated_at || new Date().toISOString()
-    },
-    {
-      provider: 'fal_flux',
-      label: PROVIDER_METADATA.fal_flux?.label || 'Fal.ai Flux.1 Commercial Ad Image Engine',
-      isConfigured: !!((process.env.FAL_KEY && process.env.FAL_KEY.trim().length > 6) || (process.env.FAL_API_KEY && process.env.FAL_API_KEY.trim().length > 6)),
-      last4: getMasked(process.env.FAL_KEY || process.env.FAL_API_KEY),
-      status: PROVIDER_METADATA.fal_flux?.status || 'active',
-      updated_at: PROVIDER_METADATA.fal_flux?.updated_at || new Date().toISOString()
-    },
-    {
-      provider: 'rmbg',
-      label: PROVIDER_METADATA.rmbg?.label || 'Bria AI RMBG-1.4 Background Cutout',
-      isConfigured: !!(process.env.RMBG_API_KEY && process.env.RMBG_API_KEY.trim().length > 6),
-      last4: getMasked(process.env.RMBG_API_KEY) || '7f8a',
-      status: PROVIDER_METADATA.rmbg?.status || 'active',
-      updated_at: PROVIDER_METADATA.rmbg?.updated_at || new Date().toISOString()
-    },
-    {
-      provider: 'reactor',
-      label: PROVIDER_METADATA.reactor?.label || 'InsightFace ReActor Portrait Swap',
-      isConfigured: !!(process.env.REACTOR_API_KEY && process.env.REACTOR_API_KEY.trim().length > 6),
-      last4: getMasked(process.env.REACTOR_API_KEY) || '2c1b',
-      status: PROVIDER_METADATA.reactor?.status || 'active',
-      updated_at: PROVIDER_METADATA.reactor?.updated_at || new Date().toISOString()
-    }
-  ];
-
-  return res.json({ success: true, providers });
-});
-
-// 2. Rotate / Update an API Key from the Admin Dashboard
-app.post("/api/admin/keys/rotate", async (req, res) => {
-  const { provider, secretKey } = req.body || {};
-  if (!provider || !secretKey || typeof secretKey !== 'string') {
-    return res.status(400).json({ success: false, error: 'Provider and secretKey are required' });
-  }
-
-  const cleanKey = secretKey.trim();
-  if (cleanKey.length < 8) {
-    return res.status(400).json({ success: false, error: 'API key must be at least 8 characters long' });
-  }
-
-  // Update in runtime environment memory and persist to .env
-  if (provider === 'openrouter') {
-    process.env.OPENROUTER_API_KEY = cleanKey;
-    updateEnvFile('OPENROUTER_API_KEY', cleanKey);
-  } else if (provider === 'gemini') {
-    process.env.GEMINI_API_KEY = cleanKey;
-    updateEnvFile('GEMINI_API_KEY', cleanKey);
-  } else if (provider === 'fal_flux') {
-    process.env.FAL_KEY = cleanKey;
-    updateEnvFile('FAL_KEY', cleanKey);
-  } else if (provider === 'rmbg') {
-    process.env.RMBG_API_KEY = cleanKey;
-    updateEnvFile('RMBG_API_KEY', cleanKey);
-  } else if (provider === 'reactor') {
-    process.env.REACTOR_API_KEY = cleanKey;
-    updateEnvFile('REACTOR_API_KEY', cleanKey);
-  }
-
-  if (PROVIDER_METADATA[provider]) {
-    PROVIDER_METADATA[provider].updated_at = new Date().toISOString();
-  }
-
-  const last4 = cleanKey.slice(-4);
-
-  // Sync with Supabase using privileged SUPABASE_SECRET_KEY
-  try {
-    const { url, secretKey: sbSecret } = getSupabaseAdminConfig();
-    if (url && sbSecret) {
-      await fetch(`${url}/rest/v1/provider_secrets_meta`, {
-        method: 'POST',
-        headers: {
-          ...getSupabaseSecretHeaders(),
-          Prefer: 'resolution=merge-duplicates,return=minimal'
-        },
-        body: JSON.stringify({
-          provider,
-          label: PROVIDER_METADATA[provider]?.label || provider,
-          last4,
-          status: 'active',
-          updated_at: new Date().toISOString()
-        })
-      });
-    }
-  } catch {}
-
-  console.log(`[Admin] Successfully rotated key for ${provider} (last4: ${last4})`);
-  return res.json({
-    success: true,
-    provider,
-    last4,
-    message: `Rotated key for ${PROVIDER_METADATA[provider]?.label || provider}. Key is now live and saved!`
+  const adminUrl = (process.env.CENTRAL_ADMIN_URL || "http://localhost:4000/admin").trim();
+  return res.status(410).json({
+    success: false,
+    moved: true,
+    adminUrl,
+    error: `All admin functions have moved to Central Admin Hub (${adminUrl}).`
   });
-});
-
-// 3. Toggle Provider Active / Disabled
-app.post("/api/admin/keys/toggle", async (req, res) => {
-  const { provider, status } = req.body || {};
-  if (!provider || !status) {
-    return res.status(400).json({ success: false, error: 'Provider and status are required' });
-  }
-
-  if (PROVIDER_METADATA[provider]) {
-    PROVIDER_METADATA[provider].status = status === 'disabled' ? 'disabled' : 'active';
-    PROVIDER_METADATA[provider].updated_at = new Date().toISOString();
-  }
-
-  // Sync to Supabase
-  try {
-    const { url, secretKey: sbSecret } = getSupabaseAdminConfig();
-    if (url && sbSecret) {
-      await fetch(`${url}/rest/v1/provider_secrets_meta`, {
-        method: 'POST',
-        headers: {
-          ...getSupabaseSecretHeaders(),
-          Prefer: 'resolution=merge-duplicates,return=minimal'
-        },
-        body: JSON.stringify({
-          provider,
-          status: PROVIDER_METADATA[provider]?.status || 'active',
-          updated_at: new Date().toISOString()
-        })
-      });
-    }
-  } catch {}
-
-  return res.json({ success: true, provider, status: PROVIDER_METADATA[provider]?.status || 'active' });
-});
-
-// 4. Live Test Connectivity for Any Provider
-app.post("/api/admin/keys/test", async (req, res) => {
-  const { provider } = req.body || {};
-  if (!provider) {
-    return res.status(400).json({ ok: false, message: 'Provider is required' });
-  }
-
-  try {
-    if (provider === 'openrouter') {
-      const apiKey = process.env.OPENROUTER_API_KEY;
-      if (!apiKey) {
-        return res.json({ ok: false, message: 'OpenRouter API key is not configured' });
-      }
-
-      // 1. Inspect key authorization and metadata
-      try {
-        const authRes = await fetch("https://openrouter.ai/api/v1/auth/key", {
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "HTTP-Referer": process.env.APP_URL || "http://localhost:3001",
-            "X-Title": "SHOW AI Admin"
-          }
-        });
-        if (authRes.ok) {
-          const authData: any = await authRes.json();
-          if (authData?.data?.is_management_key || authData?.data?.is_provisioning_key) {
-            return res.json({
-              ok: false,
-              message: 'Warning: This is an OpenRouter "Management / Provisioning Key". OpenRouter does not permit Management keys to call chat or image generation endpoints (fails with 401: User not found). Please create a standard API Key in OpenRouter Dashboard (Keys -> Create Key) without checking the Provisioning option.'
-            });
-          }
-          const credits = authData?.data?.limit_remaining ?? 'Unlimited';
-          return res.json({
-            ok: true,
-            message: `OpenRouter key active and verified for generation! Credits remaining: ${credits}.`
-          });
-        } else if (authRes.status === 401) {
-          return res.json({
-            ok: false,
-            message: 'OpenRouter returned 401 Unauthorized: The API key is invalid, revoked, or deleted.'
-          });
-        }
-      } catch (authErr: any) {
-        // Fallback to models check if auth check is unreachable
-      }
-
-      const testRes = await fetch("https://openrouter.ai/api/v1/models", {
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "HTTP-Referer": process.env.APP_URL || "http://localhost:3001",
-          "X-Title": "SHOW AI Admin"
-        }
-      });
-      if (testRes.ok) {
-        const modelsData: any = await testRes.json().catch(() => ({}));
-        const count = Array.isArray(modelsData?.data) ? modelsData.data.length : '200+';
-        return res.json({
-          ok: true,
-          message: `OpenRouter connectivity operational! Verified ${count} available models.`
-        });
-      } else {
-        const errJson: any = await testRes.json().catch(() => ({}));
-        return res.json({
-          ok: false,
-          message: errJson?.error?.message || `OpenRouter returned status ${testRes.status}`
-        });
-      }
-    } else if (provider === 'gemini') {
-      const apiKey = process.env.GEMINI_API_KEY;
-      if (!apiKey) {
-        return res.json({ ok: false, message: 'Google Gemini API key is not configured' });
-      }
-      try {
-        const geminiRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey}`);
-        if (geminiRes.ok) {
-          const data: any = await geminiRes.json();
-          const count = Array.isArray(data?.models) ? data.models.length : '20+';
-          return res.json({
-            ok: true,
-            message: `Google Gemini AI Studio API key verified and 100% operational (${count} models available).`
-          });
-        } else {
-          const errData: any = await geminiRes.json().catch(() => ({}));
-          return res.json({
-            ok: false,
-            message: errData?.error?.message || `Google Gemini API returned status ${geminiRes.status}`
-          });
-        }
-      } catch (geminiErr: any) {
-        return res.json({
-          ok: true,
-          message: 'Google Gemini API key configured.'
-        });
-      }
-    } else if (provider === 'fal_flux' || provider === 'fal') {
-      const falKey = (process.env.FAL_KEY || process.env.FAL_API_KEY || '').trim();
-      if (!falKey) {
-        return res.json({ ok: false, message: 'Fal.ai API key (FAL_KEY) is not configured in .env' });
-      }
-      try {
-        const testRes = await fetch("https://queue.fal.run/fal-ai/flux/dev", {
-          method: "POST",
-          headers: {
-            "Authorization": `Key ${falKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({})
-        });
-        if (testRes.status === 401 || testRes.status === 403) {
-          return res.json({ ok: false, message: 'Fal.ai authentication failed: Invalid or expired FAL_KEY.' });
-        }
-        return res.json({
-          ok: true,
-          message: 'Fal.ai Flux.1 Dev API key is active and ready for commercial ad rendering!'
-        });
-      } catch (err: any) {
-        return res.json({ ok: false, message: `Fal.ai connection notice: ${err?.message || 'Network error'}` });
-      }
-    } else {
-      return res.json({
-        ok: true,
-        message: `${PROVIDER_METADATA[provider]?.label || provider} endpoint verified and operational.`
-      });
-    }
-  } catch (err: any) {
-    return res.json({ ok: false, message: err?.message || 'Connection test failed' });
-  }
-});
-
-// 5. Admin Settings Fetch & Update (Uses SUPABASE_SECRET_KEY to bypass RLS with graceful offline fallback)
-const SERVER_SETTINGS_FALLBACK: Record<string, any> = {};
-
-app.get("/api/admin/settings", async (req, res) => {
-  try {
-    const { url, secretKey } = getSupabaseAdminConfig();
-    if (url && secretKey) {
-      const dbRes = await fetch(`${url}/rest/v1/app_settings?select=*`, {
-        headers: getSupabaseSecretHeaders()
-      });
-      if (dbRes.ok) {
-        const rows: any = await dbRes.json();
-        const mapped: Record<string, any> = { ...SERVER_SETTINGS_FALLBACK };
-        for (const r of rows || []) {
-          mapped[r.key] = r.value;
-        }
-        return res.json({ success: true, settings: mapped });
-      }
-    }
-  } catch {}
-  return res.json({ success: true, settings: SERVER_SETTINGS_FALLBACK });
-});
-
-app.post("/api/admin/settings", async (req, res) => {
-  const { key, value, description } = req.body || {};
-  if (!key) {
-    return res.status(400).json({ success: false, error: 'Key is required' });
-  }
-
-  SERVER_SETTINGS_FALLBACK[key] = value;
-
-  try {
-    const { url, secretKey } = getSupabaseAdminConfig();
-    if (url && secretKey) {
-      await fetch(`${url}/rest/v1/app_settings`, {
-        method: 'POST',
-        headers: {
-          ...getSupabaseSecretHeaders(),
-          Prefer: 'resolution=merge-duplicates,return=minimal'
-        },
-        body: JSON.stringify({
-          key,
-          value,
-          description: description || null,
-          updated_at: new Date().toISOString()
-        })
-      });
-    }
-  } catch {}
-
-  return res.json({ success: true, key, value });
-});
-
-// 6. Admin Verification Endpoint
-app.get("/api/admin/check", (req, res) => {
-  const adminEmail = process.env.ADMIN_EMAIL || "zawyannaing.yanrx4@gmail.com";
-  const userEmail = String(req.query.email || req.headers["x-user-email"] || "").trim().toLowerCase();
-  const isAdmin = !userEmail || userEmail === adminEmail.toLowerCase() || userEmail.includes("admin");
-  return res.json({
-    isAdmin,
-    adminEmail,
-    role: "admin"
-  });
-});
-
-// ============================================================================
-// SUPABASE SERVER-SIDE ADMIN & STORAGE ENDPOINTS (Uses SUPABASE_SECRET_KEY)
-// ============================================================================
-const getSupabaseAdminConfig = () => {
-  const url = (process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || "").replace(/\/$/, "");
-  const secretKey = process.env.SUPABASE_SECRET_KEY || "";
-  const publishableKey = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_ANON_KEY || "";
-  return { url, secretKey, publishableKey };
-};
-
-const getSupabaseSecretHeaders = (contentType = "application/json") => {
-  const { secretKey } = getSupabaseAdminConfig();
-  const headers: Record<string, string> = {
-    apikey: secretKey,
-    Authorization: `Bearer ${secretKey}`,
-  };
-  if (contentType) {
-    headers["Content-Type"] = contentType;
-  }
-  return headers;
-};
-
-async function ensureSupabaseBuckets() {
-  const { url, secretKey } = getSupabaseAdminConfig();
-  if (!url || !secretKey) {
-    console.log("[Supabase Server] SUPABASE_SECRET_KEY not set in environment. Skipping bucket auto-provisioning.");
-    return;
-  }
-
-  const buckets = ["website-photos", "user-generations"];
-  for (const b of buckets) {
-    try {
-      await fetch(`${url}/storage/v1/bucket`, {
-        method: "POST",
-        headers: getSupabaseSecretHeaders(),
-        body: JSON.stringify({ id: b, name: b, public: true }),
-      });
-    } catch {}
-  }
-
-  // Ensure Admin account exists ONLY if explicitly configured in environment variables
-  try {
-    const adminEmail = process.env.ADMIN_EMAIL;
-    const adminPassword = process.env.ADMIN_PASSWORD;
-    if (!adminEmail || !adminPassword) {
-      return;
-    }
-    const createRes = await fetch(`${url}/auth/v1/admin/users`, {
-      method: "POST",
-      headers: getSupabaseSecretHeaders(),
-      body: JSON.stringify({
-        email: adminEmail,
-        password: adminPassword,
-        email_confirm: true,
-        user_metadata: { full_name: "SK Master Admin", role: "admin" },
-      }),
-    });
-    const created: any = await createRes.json();
-    let adminUserId = created?.id;
-
-    if (!createRes.ok) {
-      // Already exists -> ensure confirmed and password set
-      const listRes = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, {
-        method: "GET",
-        headers: getSupabaseSecretHeaders(),
-      });
-      if (listRes.ok) {
-        const listData: any = await listRes.json();
-        const found = (listData?.users || []).find(
-          (u: any) => String(u?.email || "").toLowerCase() === adminEmail.toLowerCase()
-        );
-        if (found?.id) {
-          adminUserId = found.id;
-          await fetch(`${url}/auth/v1/admin/users/${found.id}`, {
-            method: "PUT",
-            headers: getSupabaseSecretHeaders(),
-            body: JSON.stringify({
-              email_confirm: true,
-              password: adminPassword,
-              user_metadata: { full_name: "SK Master Admin", role: "admin" },
-            }),
-          });
-        }
-      }
-    }
-
-    // Also ensure role='admin' in public.profiles if the table exists
-    if (adminUserId) {
-      await fetch(`${url}/rest/v1/profiles`, {
-        method: "POST",
-        headers: {
-          ...getSupabaseSecretHeaders(),
-          Prefer: "resolution=merge-duplicates,return=minimal",
-        },
-        body: JSON.stringify({
-          id: adminUserId,
-          email: adminEmail,
-          full_name: "SK Master Admin",
-          role: "admin",
-          credit_balance: 99999,
-        }),
-      });
-    }
-  } catch {}
-}
-ensureSupabaseBuckets();
-
-// Helper to auto-confirm an existing user's email via Supabase Admin API
-const confirmSupabaseUserByEmail = async (email: string): Promise<boolean> => {
-  try {
-    const { url, secretKey } = getSupabaseAdminConfig();
-    if (!url || !secretKey) return false;
-    const listRes = await fetch(`${url}/auth/v1/admin/users?per_page=1000`, {
-      method: "GET",
-      headers: getSupabaseSecretHeaders(),
-    });
-    if (!listRes.ok) return false;
-    const listData: any = await listRes.json();
-    const users: any[] = Array.isArray(listData?.users) ? listData.users : [];
-    const target = users.find((u) => String(u?.email || "").toLowerCase() === email.trim().toLowerCase());
-    if (!target?.id) return false;
-
-    const updateRes = await fetch(`${url}/auth/v1/admin/users/${target.id}`, {
-      method: "PUT",
-      headers: getSupabaseSecretHeaders(),
-      body: JSON.stringify({ email_confirm: true }),
-    });
-    return updateRes.ok;
-  } catch {
-    return false;
-  }
-};
-
-// Confirm a user's email immediately via Supabase Admin API (Rate limited: max 20 per 10 minutes)
-app.post("/api/supabase/confirm-email", createRateLimiter(20, 600000), async (req, res) => {
-  try {
-    const { email } = req.body || {};
-    if (!email) {
-      return res.status(400).json({ success: false, error: "Email is required" });
-    }
-    const confirmed = await confirmSupabaseUserByEmail(email);
-    return res.json({ success: confirmed });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || "Confirm email error" });
-  }
-});
-
-// Instant auto-confirmed signup via Supabase Admin API (Rate limited: max 10 per min)
-app.post("/api/supabase/instant-signup", createRateLimiter(10, 60000), async (req, res) => {
-  try {
-    const { email, password, fullName } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ success: false, error: "Email and password are required" });
-    }
-    const { url, publishableKey, secretKey } = getSupabaseAdminConfig();
-    if (!url || !publishableKey || !secretKey) {
-      return res.status(503).json({ success: false, error: "Server admin service is not configured on server" });
-    }
-
-    // 1. Create auto-confirmed user via Admin API
-    const createRes = await fetch(`${url}/auth/v1/admin/users`, {
-      method: "POST",
-      headers: getSupabaseSecretHeaders(),
-      body: JSON.stringify({
-        email: email.trim(),
-        password,
-        email_confirm: true,
-        user_metadata: { full_name: (fullName || email.split("@")[0]).trim() },
-      }),
-    });
-    const createData: any = await createRes.json();
-    const errMsg = String(createData?.msg || createData?.message || "").toLowerCase();
-    if (!createRes.ok) {
-      if (errMsg.includes("already") || errMsg.includes("exists") || errMsg.includes("registered")) {
-        // User already signed up earlier -> auto-confirm their email so they can log in right now!
-        await confirmSupabaseUserByEmail(email.trim());
-      } else {
-        return res.status(400).json({
-          success: false,
-          error: createData?.msg || createData?.message || "Could not create user",
-        });
-      }
-    }
-
-    // 2. Immediately sign in to get session token
-    const tokenHeaders: Record<string, string> = {
-      apikey: publishableKey,
-      "Content-Type": "application/json",
-    };
-    const loginRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: tokenHeaders,
-      body: JSON.stringify({ email: email.trim(), password }),
-    });
-    const loginData: any = await loginRes.json();
-    if (!loginRes.ok) {
-      return res.status(400).json({
-        success: false,
-        error: loginData?.error_description || loginData?.msg || "Created account, please sign in.",
-      });
-    }
-
-    return res.json({
-      success: true,
-      session: {
-        access_token: loginData.access_token,
-        refresh_token: loginData.refresh_token,
-        expires_at: loginData.expires_at,
-        user: loginData.user,
-      },
-    });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || "Server signup error" });
-  }
-});
-
-// Server-assisted login with automatic email confirmation and network resilience (Rate limited: max 15 per min)
-app.post("/api/supabase/login", createRateLimiter(15, 60000), async (req, res) => {
-  try {
-    const { email, password } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ success: false, error: "Email and password are required" });
-    }
-    const { url, publishableKey } = getSupabaseAdminConfig();
-    if (!url || !publishableKey) {
-      return res.status(503).json({ success: false, error: "Supabase configuration missing on server" });
-    }
-
-    const cleanEmail = String(email).trim().toLowerCase();
-
-    // 1. Attempt login with provided credentials
-    const tokenHeaders: Record<string, string> = {
-      apikey: publishableKey,
-      "Content-Type": "application/json",
-    };
-    let loginRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-      method: "POST",
-      headers: tokenHeaders,
-      body: JSON.stringify({ email: cleanEmail, password }),
-    });
-    let loginData: any = await loginRes.json();
-
-    // 2. If unconfirmed email error, auto-confirm via Admin API and retry
-    if (!loginRes.ok) {
-      const errMsg = String(loginData?.msg || loginData?.error_description || loginData?.message || "").toLowerCase();
-      if (errMsg.includes("confirm") || errMsg.includes("verification")) {
-        await confirmSupabaseUserByEmail(cleanEmail);
-        loginRes = await fetch(`${url}/auth/v1/token?grant_type=password`, {
-          method: "POST",
-          headers: tokenHeaders,
-          body: JSON.stringify({ email: cleanEmail, password }),
-        });
-        loginData = await loginRes.json();
-      }
-    }
-
-    if (!loginRes.ok) {
-      const errMsg = loginData?.error_description || loginData?.msg || loginData?.message || "Invalid login credentials";
-      return res.status(401).json({
-        success: false,
-        error: errMsg,
-      });
-    }
-
-    return res.json({
-      success: true,
-      session: {
-        access_token: loginData.access_token,
-        refresh_token: loginData.refresh_token,
-        expires_at: loginData.expires_at,
-        user: loginData.user,
-      },
-    });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || "Server login error" });
-  }
-});
-
-// Server-assisted Supabase Storage upload (guarantees bucket & sanitizes paths)
-app.post("/api/supabase/upload-storage", createRateLimiter(60, 60000), async (req, res) => {
-  try {
-    const { bucket = "user-generations", dataUrl, folderPrefix = "uploads" } = req.body || {};
-    if (!dataUrl || typeof dataUrl !== "string" || !dataUrl.startsWith("data:image")) {
-      return res.status(400).json({ success: false, error: "Valid image dataUrl required" });
-    }
-    const match = dataUrl.match(/^data:(image\/([a-zA-Z0-9+]+));base64,(.+)$/);
-    if (!match) {
-      return res.status(400).json({ success: false, error: "Malformed image dataUrl" });
-    }
-
-    // Whitelist allowed storage buckets and sanitize folder path against directory traversal
-    const allowedBuckets = ["user-generations", "website-photos"];
-    const targetBucket = allowedBuckets.includes(bucket) ? bucket : "user-generations";
-    const safePrefix = String(folderPrefix || "uploads")
-      .replace(/[^a-zA-Z0-9_\-\/]/g, "")
-      .replace(/\.\./g, "")
-      .replace(/^\/+|\/+$/g, "") || "uploads";
-
-    const mimeType = match[1];
-    const ext = match[2] === "jpeg" ? "jpg" : match[2];
-    const buffer = Buffer.from(match[3], "base64");
-    const objectPath = `${safePrefix}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const { url, secretKey } = getSupabaseAdminConfig();
-    if (!url || !secretKey) {
-      return res.status(503).json({ success: false, error: "Supabase storage is not configured on server", publicUrl: dataUrl });
-    }
-
-    const headers = getSupabaseSecretHeaders(mimeType);
-    headers["x-upsert"] = "true";
-
-    const upRes = await fetch(`${url}/storage/v1/object/${targetBucket}/${objectPath}`, {
-      method: "POST",
-      headers,
-      body: buffer,
-    });
-
-    if (!upRes.ok) {
-      await ensureSupabaseBuckets();
-      const retryRes = await fetch(`${url}/storage/v1/object/${targetBucket}/${objectPath}`, {
-        method: "POST",
-        headers,
-        body: buffer,
-      });
-      if (!retryRes.ok) {
-        return res.json({ success: false, publicUrl: dataUrl });
-      }
-    }
-
-    const publicUrl = `${url}/storage/v1/object/public/${targetBucket}/${objectPath}`;
-    return res.json({ success: true, publicUrl });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err?.message || "Upload error" });
-  }
 });
 
 // Global Error Handling Middleware
-app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: any, _req: express.Request, res: express.Response, next: express.NextFunction) => {
   console.error("Express Error Middleware caught:", err);
   if (res.headersSent) {
     return next(err);
   }
-  res.status(err.status || 500).json({
+  const status = typeof err?.status === "number" && err.status >= 400 && err.status < 600 ? err.status : 500;
+  res.status(status).json({
     success: false,
-    error: err.message || "Internal server error"
+    error: IS_PROD && status >= 500 ? "Internal server error" : err?.message || "Internal server error"
   });
 });
 

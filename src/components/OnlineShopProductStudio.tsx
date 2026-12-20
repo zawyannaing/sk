@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { SupabaseService } from '../utils/supabaseClient';
 import { StorageService } from '../utils/storageService';
+import { getSuiteUrls, useCentralAuth } from '../utils/centralAuth';
 import type { MainSectionType } from './MainPortalHub';
 
 export type ShopCategory =
@@ -896,15 +897,20 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
   const [savingKey, setSavingKey] = useState<boolean>(false);
   const [keyNotice, setKeyNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const { user: centralUser } = useCentralAuth();
+
   const loadApiProviders = async () => {
     setLoadingApiKeys(true);
     try {
-      const res = await fetch('/api/admin/keys');
+      const res = await fetch('/api/tools/status');
       if (res.ok) {
         const data = await res.json();
-        if (data?.providers) {
-          setApiProviders(data.providers);
-        }
+        const engines = data?.engines || {};
+        setApiProviders([
+          { id: 'gemini', name: 'Google Gemini', configured: Boolean(engines.gemini), status: engines.gemini ? 'active' : 'missing' },
+          { id: 'openrouter', name: 'OpenRouter', configured: Boolean(engines.openrouter), status: engines.openrouter ? 'active' : 'missing' },
+          { id: 'fal', name: 'Fal.ai', configured: Boolean(engines.fal), status: engines.fal ? 'active' : 'missing' },
+        ]);
       }
     } catch (err) {
       console.warn('Failed to fetch API providers status', err);
@@ -915,65 +921,36 @@ const OnlineShopProductStudioInner: React.FC<OnlineShopProductStudioProps> = ({
 
   const handleTestApiKey = async (provider: string) => {
     setTestingApiKey(provider);
-    try {
-      const res = await fetch('/api/admin/keys/test', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider })
-      });
-      const data = await res.json();
-      setApiTestResults(prev => ({
-        ...prev,
-        [provider]: { ok: !!data.ok, message: data.message || (data.ok ? 'Operational' : 'Test failed') }
-      }));
-    } catch (err: any) {
-      setApiTestResults(prev => ({
-        ...prev,
-        [provider]: { ok: false, message: err?.message || 'Network check failed' }
-      }));
-    } finally {
-      setTestingApiKey(null);
-    }
+    setKeyNotice({
+      type: 'success',
+      text: `Live key testing & rotation is managed centrally at ${getSuiteUrls().admin}`
+    });
+    window.open(getSuiteUrls().admin, '_blank', 'noopener,noreferrer');
+    setTestingApiKey(null);
   };
 
-  const handleSaveApiKey = async (provider: string) => {
-    if (!newApiKeyInput.trim()) return;
-    setSavingKey(true);
-    setKeyNotice(null);
-    try {
-      const res = await fetch('/api/admin/keys/rotate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ provider, secretKey: newApiKeyInput.trim() })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setKeyNotice({ type: 'success', text: `API Key for ${provider} has been updated!` });
-        setNewApiKeyInput('');
-        setEditingProvider(null);
-        await loadApiProviders();
-        // Immediately test the newly rotated key
-        handleTestApiKey(provider);
-      } else {
-        setKeyNotice({ type: 'error', text: data.error || 'Failed to update key' });
-      }
-    } catch (err: any) {
-      setKeyNotice({ type: 'error', text: err?.message || 'Network error updating key' });
-    } finally {
-      setSavingKey(false);
-    }
+  const handleSaveApiKey = async (_provider: string) => {
+    setKeyNotice({
+      type: 'success',
+      text: `API keys are managed securely in Central Admin (${getSuiteUrls().admin}). Opening now...`
+    });
+    window.open(getSuiteUrls().admin, '_blank', 'noopener,noreferrer');
   };
 
   // Sync user credits and load API provider status
   useEffect(() => {
     loadApiProviders();
+    if (centralUser && typeof centralUser.credits === 'number') {
+      setUserCredits(centralUser.credits);
+      return;
+    }
     const session = SupabaseService.getSession();
     if (session?.user?.id) {
       SupabaseService.getUserProfile(session.user.id).then(res => {
         if (res?.credits !== undefined) setUserCredits(res.credits);
       });
     }
-  }, []);
+  }, [centralUser]);
 
   // Filter backdrops based on mode
   const currentBackdrops =
@@ -1114,7 +1091,13 @@ Showcase the exact physical item from Image #1 as the central hero subject.
 
     try {
       const session = SupabaseService.getSession();
-      if (session && SupabaseService.isConfigured()) {
+      if (centralUser) {
+        if (centralUser.credits < creditCost) {
+          setErrorNotice(`Insufficient credits (${centralUser.credits} available, requires ${creditCost} cr).`);
+          setIsGenerating(false);
+          return;
+        }
+      } else if (session && SupabaseService.isConfigured()) {
         const deductRes = await SupabaseService.deductCredits(
           creditCost,
           'photo_generation',
@@ -1781,245 +1764,237 @@ ${currentGoalObj.conversionTipMm}`;
   };
 
   return (
-    <div className="min-h-screen bg-[#07080c] text-white flex flex-col relative selection:bg-teal-500/30 selection:text-teal-200">
-      {/* Background Lighting */}
-      <div className="fixed inset-0 pointer-events-none z-0">
-        <div className="absolute top-0 right-1/4 w-[500px] h-[500px] bg-teal-600/10 rounded-full blur-[170px]" />
-        <div className="absolute top-1/2 left-10 w-[500px] h-[500px] bg-emerald-600/10 rounded-full blur-[170px]" />
-      </div>
+    <div className="min-h-screen bg-[#ffffff] text-[#292a2e] flex flex-col relative antialiased">
+      {/* ========== BITBUCKET 68PX STICKY HEADER (ZERO CLIPPING, ZERO DOUBLE BARS) ========== */}
+      <header className="sticky top-0 z-40 h-[68px] bb-nav flex items-center justify-between pr-4 sm:pr-6">
+        <div className="flex items-center h-full min-w-0">
+          <button
+            type="button"
+            onClick={onBackToPortal}
+            title="Back to Studio Hub"
+            className="w-[68px] h-[68px] bg-[#1868db] hover:bg-[#0052cc] text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
 
-      {/* ========== TOP NAVIGATION DOCK ========== */}
-      <header className="sticky top-0 z-40 bg-[#0a0b10]/95 backdrop-blur-xl border-b border-zinc-800/80 px-3 sm:px-6 py-2.5">
-        <div className="max-w-[1700px] mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0">
-            <button
-              type="button"
-              onClick={onBackToPortal}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800 text-zinc-300 hover:text-white border border-zinc-700/80 text-xs font-semibold transition-all cursor-pointer shadow-sm active:scale-95 shrink-0"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">Portal Hub</span>
-            </button>
+          <div className="flex items-center gap-6 pl-4 sm:pl-5 min-w-0">
+            <span className="text-[17px] sm:text-[18px] font-bold tracking-[-0.01em] text-[#101214] truncate">
+              Product Ad Studio
+            </span>
 
-            <div className="h-4 w-px bg-zinc-800 hidden sm:block" />
-
-            <div className="flex items-center gap-1 bg-black/40 p-1 rounded-full border border-zinc-800 overflow-x-auto max-w-[210px] sm:max-w-none scrollbar-none">
+            {/* Clean Inline Editor / Results Tabs */}
+            <nav className="hidden sm:flex items-center h-[68px] gap-1">
               <button
                 type="button"
-                className="px-3 py-1 rounded-full text-xs font-bold bg-teal-500/20 text-teal-300 border border-teal-500/40 flex items-center gap-1.5 shrink-0"
+                onClick={() => {
+                  setActiveStudioView('editor');
+                  setMobileView('controls');
+                }}
+                className={`h-full px-4 text-[14px] border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  activeStudioView === 'editor'
+                    ? 'border-[#1868db] text-[#1868db] font-semibold'
+                    : 'border-transparent text-[#292a2e] hover:text-[#1868db]'
+                }`}
               >
-                <ShoppingBag className="w-3 h-3 text-teal-400" />
-                <span>Commercial Ad Pipeline</span>
+                <Sliders className="w-4 h-4" />
+                <span>Studio Setup</span>
               </button>
 
-              {onNavigateToSection && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToSection('photo-prompt')}
-                    className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer hidden md:flex"
-                  >
-                    <Camera className="w-3 h-3 text-pink-400" />
-                    <span>Pro Studio</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onNavigateToSection('community')}
-                    className="px-3 py-1 rounded-full text-xs font-semibold text-zinc-400 hover:text-white hover:bg-zinc-800/80 transition-all flex items-center gap-1.5 shrink-0 cursor-pointer hidden lg:flex"
-                  >
-                    <Compass className="w-3 h-3 text-emerald-400" />
-                    <span>550+ Scenes</span>
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 shrink-0">
-            {/* API Keys Management & Live Connectivity */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsApiKeysModalOpen(true);
-                loadApiProviders();
-              }}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900/90 hover:bg-zinc-800 text-teal-300 hover:text-white border border-teal-500/40 text-xs font-semibold transition-all cursor-pointer shadow-xs active:scale-95"
-              title="Test and configure API keys (Fal.ai Flux.1, OpenRouter, Gemini, RMBG)"
-            >
-              <Key className="w-3.5 h-3.5 text-teal-400" />
-              <span className="hidden sm:inline">API Keys</span>
-              {apiProviders.some(p => p.isConfigured) ? (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              ) : (
-                <span className="w-2 h-2 rounded-full bg-amber-400" />
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-all cursor-pointer shadow-xs active:scale-95"
-              title="Claim Free Credits or Top-Up"
-            >
-              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              <span>🪙 {userCredits.toLocaleString()}</span>
-              <span className="text-[10px] text-amber-400/80 font-normal hidden sm:inline">+ Top-Up</span>
-            </button>
-
-            {onOpenProfile && (
               <button
                 type="button"
-                onClick={onOpenProfile}
-                className="p-1.5 rounded-full bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white transition-all cursor-pointer"
-                title="User Profile"
+                onClick={() => {
+                  setActiveStudioView('results');
+                  setMobileView('preview');
+                }}
+                className={`h-full px-4 text-[14px] border-b-2 transition-colors cursor-pointer inline-flex items-center gap-1.5 whitespace-nowrap ${
+                  activeStudioView === 'results'
+                    ? 'border-[#1868db] text-[#1868db] font-semibold'
+                    : 'border-transparent text-[#292a2e] hover:text-[#1868db]'
+                }`}
               >
-                <Award className="w-4 h-4 text-teal-400" />
+                <Eye className="w-4 h-4" />
+                <span>Results</span>
+                {generatedImage && <span className="w-2 h-2 rounded-full bg-[#5b7f24]" />}
+                {isGenerating && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1868db]" />}
               </button>
-            )}
+            </nav>
           </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+          {onNavigateToSection && (
+            <button
+              type="button"
+              onClick={() => onNavigateToSection('photo-prompt')}
+              className="hidden xl:inline-flex items-center gap-1.5 text-[14px] text-[#1868db] hover:text-[#0052cc] cursor-pointer whitespace-nowrap"
+            >
+              <span>Photo Studio</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setIsApiKeysModalOpen(true);
+              loadApiProviders();
+            }}
+            className="h-9 px-3 sm:px-3.5 rounded-[4px] bg-[#f8f8f8] hover:bg-[#f0f1f2] border border-[#dddee1] text-[#101214] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+            title="Test and configure API keys"
+          >
+            <Key className="w-3.5 h-3.5 text-[#1868db]" />
+            <span className="hidden sm:inline">API Keys</span>
+            <span className={`w-2 h-2 rounded-full ${apiProviders.some(p => p.isConfigured) ? 'bg-[#5b7f24]' : 'bg-amber-500'}`} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new CustomEvent('open-topup-pricing'))}
+            className="h-9 px-3 rounded-[4px] bg-[#f0f1f2] hover:bg-[#e5e7eb] text-[#101214] text-[13px] font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors whitespace-nowrap"
+            title="Credits"
+          >
+            <span>{userCredits.toLocaleString()} cr</span>
+          </button>
         </div>
       </header>
 
-      {/* ========== DUAL-VIEW SEGMENTED SWITCHER (Mobile & Quick Toggle) ========== */}
-      <div className="sticky top-[53px] z-30 bg-[#0a0b10]/95 backdrop-blur-md px-3 py-2 border-b border-zinc-800 flex items-center justify-center">
-        <div className="grid grid-cols-2 gap-1 bg-black/60 p-1 rounded-xl border border-zinc-800 w-full max-w-md shadow-lg">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveStudioView('editor');
-              setMobileView('controls');
-            }}
-            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeStudioView === 'editor'
-                ? 'bg-teal-500 text-slate-950 shadow-md'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Sliders className="w-3.5 h-3.5" />
-            <span>1. Studio Setup (ဖန်တီးရန်)</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setActiveStudioView('results');
-              setMobileView('preview');
-            }}
-            className={`py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer relative ${
-              activeStudioView === 'results'
-                ? 'bg-teal-500 text-slate-950 shadow-md'
-                : 'text-zinc-400 hover:text-white'
-            }`}
-          >
-            <Eye className="w-3.5 h-3.5" />
-            <span>2. Result (ရလဒ်ကြည့်ရန်)</span>
-            {generatedImage && (
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse ml-0.5" />
-            )}
-            {isGenerating && (
-              <Loader2 className="w-3 h-3 animate-spin text-teal-400 ml-0.5" />
-            )}
-          </button>
-        </div>
+      {/* Mobile View Tabs (< sm only) */}
+      <div className="sm:hidden border-b border-[#dddee1] bg-white px-4 flex items-center gap-4">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveStudioView('editor');
+            setMobileView('controls');
+          }}
+          className={`py-3 text-[13px] border-b-2 cursor-pointer ${
+            activeStudioView === 'editor'
+              ? 'border-[#1868db] text-[#1868db] font-semibold'
+              : 'border-transparent text-[#292a2e]'
+          }`}
+        >
+          1. Studio Setup
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveStudioView('results');
+            setMobileView('preview');
+          }}
+          className={`py-3 text-[13px] border-b-2 cursor-pointer inline-flex items-center gap-1.5 ${
+            activeStudioView === 'results'
+              ? 'border-[#1868db] text-[#1868db] font-semibold'
+              : 'border-transparent text-[#292a2e]'
+          }`}
+        >
+          <span>2. Results</span>
+          {generatedImage && <span className="w-2 h-2 rounded-full bg-[#5b7f24]" />}
+        </button>
       </div>
 
-      {/* ========== MAIN STUDIO WORKSPACE (EDITOR vs DEDICATED RESULTS) ========== */}
-      <main className="relative z-10 flex-1 max-w-[1700px] w-full mx-auto px-3 sm:px-6 py-4 lg:py-6">
+      {/* Full-Width Clean 4-Step Strip (Editor mode only) */}
+      {activeStudioView === 'editor' && (
+        <div className="w-full border-b border-[#dddee1] bg-[#f8f8f8]">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-3 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { id: 'asset', step: '1', title: 'Product', sub: 'ပစ္စည်းပုံ' },
+              { id: 'intention', step: '2', title: 'Goal & Boost', sub: 'ရည်ရွယ်ချက်' },
+              { id: 'stage', step: '3', title: 'Stage & Props', sub: 'နောက်ခံစင်' },
+              { id: 'poster', step: '4', title: 'Price Tag', sub: 'ဈေးနှုန်းကပ်' }
+            ].map(t => {
+              const active = deckStep === t.id;
+              return (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setDeckStep(t.id as any)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-[8px] border text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-white border-[#1868db] shadow-2xs'
+                      : 'bg-transparent border-transparent hover:bg-white/70'
+                  }`}
+                >
+                  <span
+                    className={`w-6 h-6 rounded-full text-[12px] font-bold flex items-center justify-center shrink-0 ${
+                      active ? 'bg-[#1868db] text-white' : 'bg-[#f0f1f2] text-[#505258]'
+                    }`}
+                  >
+                    {t.step}
+                  </span>
+                  <div className="min-w-0">
+                    <div className={`text-[13px] font-semibold truncate ${active ? 'text-[#1868db]' : 'text-[#101214]'}`}>
+                      {t.title}
+                    </div>
+                    <div className="font-myanmar text-[11px] text-[#505258] truncate">{t.sub}</div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ========== MAIN STUDIO WORKSPACE (RESPONSIVE 1200PX CONTAINER) ========== */}
+      <main className="relative z-10 flex-1 max-w-[1200px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
         {errorNotice && (
-          <div className="mb-4 p-3 rounded-xl bg-rose-950/70 border border-rose-800 text-rose-200 text-xs sm:text-sm flex items-center justify-between shadow-lg max-w-4xl mx-auto">
+          <div className="mb-5 p-3.5 rounded-[8px] bg-red-50 border border-red-200 text-red-700 text-[13px] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+              <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
               <span>{errorNotice}</span>
             </div>
-            <button type="button" onClick={() => setErrorNotice(null)} className="text-rose-400 hover:text-white text-xs font-bold px-2 py-0.5">✕</button>
+            <button type="button" onClick={() => setErrorNotice(null)} className="text-red-600 hover:text-red-800 text-xs font-bold px-2 py-0.5 cursor-pointer">✕</button>
           </div>
         )}
         {successNotice && (
-          <div className="mb-4 p-3 rounded-xl bg-teal-950/70 border border-teal-800 text-teal-200 text-xs sm:text-sm flex items-center justify-between shadow-lg max-w-4xl mx-auto">
+          <div className="mb-5 p-3.5 rounded-[8px] bg-[#e9f2fe] border border-[#1868db]/30 text-[#1c2b42] text-[13px] flex items-center justify-between gap-3">
             <div className="flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-teal-400" />
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-[#1868db]" />
               <span>{successNotice}</span>
             </div>
-            <button type="button" onClick={() => setSuccessNotice(null)} className="text-teal-400 hover:text-white text-xs font-bold px-2 py-0.5">✕</button>
+            <button type="button" onClick={() => setSuccessNotice(null)} className="text-[#1868db] hover:text-[#0052cc] text-xs font-bold px-2 py-0.5 cursor-pointer">✕</button>
           </div>
         )}
 
         {activeStudioView === 'editor' ? (
           /* ========================================================= */
-          /* VIEW 1: CLEAN 4-STEP CREATOR STUDIO WORKBENCH              */
+          /* VIEW 1: CLEAN RESPONSIVE 2-COLUMN WORKSPACE               */
           /* ========================================================= */
-          <div className="max-w-4xl mx-auto space-y-4">
-            {generatedImage && (
-              <div className="p-3.5 rounded-2xl bg-gradient-to-r from-teal-500/15 via-emerald-500/10 to-transparent border border-teal-500/40 flex flex-wrap items-center justify-between gap-3 shadow-lg">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                  <div>
-                    <h4 className="text-xs font-bold text-white flex items-center gap-1.5">
-                      <span>🎨 ကြော်ငြာ Poster နှင့် Burmese Copy ရရှိထားပါသည်</span>
-                      <span className="px-2 py-0.5 rounded-full bg-teal-400/20 text-teal-300 text-[10px] font-mono font-bold">Ready</span>
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            <div className="lg:col-span-8 space-y-5 min-w-0">
+              {generatedImage && (
+                <div className="p-4 rounded-[12px] bg-[#e9f2fe] border border-[#1868db]/30 flex flex-wrap items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <h4 className="text-[14px] font-semibold text-[#101214]">
+                      Ad Poster &amp; Burmese Copy Ready
                     </h4>
-                    <p className="font-myanmar text-[11px] text-zinc-400 mt-0.5">
-                      ထုတ်လုပ်ပြီးသော ကြော်ငြာ Poster နှင့် Content (၄) မျိုးကို သီးသန့်ကြည့်ရှုနိုင်ပါသည်
+                    <p className="font-myanmar text-[12px] text-[#505258] mt-0.5">
+                      ထုတ်လုပ်ပြီးသော ကြော်ငြာ Poster နှင့် Content များကို ကြည့်ရှုနိုင်ပါသည်
                     </p>
                   </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveStudioView('results');
-                    setMobileView('preview');
-                  }}
-                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-teal-400 to-emerald-400 hover:from-teal-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold flex items-center gap-1.5 shadow-md hover:shadow-teal-500/25 transition-all cursor-pointer"
-                >
-                  <Eye className="w-4 h-4" />
-                  <span>ရလဒ် သီးသန့်ကြည့်မည် (View Results) →</span>
-                </button>
-              </div>
-            )}
-
-            <div className="grid grid-cols-4 gap-1 bg-[#0f1118] p-1.5 rounded-2xl border border-zinc-800 shadow-lg">
-              {[
-                { id: 'asset', step: '1', title: 'Product', sub: 'ပစ္စည်းပုံ' },
-                { id: 'intention', step: '2', title: 'Goal & Boost', sub: 'ရည်ရွယ်ချက်' },
-                { id: 'stage', step: '3', title: 'Stage/Props', sub: 'နောက်ခံစင်' },
-                { id: 'poster', step: '4', title: 'Unicode Tag', sub: 'ဈေးနှုန်းကပ်' }
-              ].map(t => {
-                const active = deckStep === t.id;
-                return (
                   <button
-                    key={t.id}
                     type="button"
-                    onClick={() => setDeckStep(t.id as any)}
-                    className={`p-2 rounded-xl text-left transition-all cursor-pointer border ${
-                      active
-                        ? 'bg-teal-500/20 border-teal-500/70 text-white shadow-sm'
-                        : 'bg-zinc-900/40 border-transparent text-zinc-400 hover:text-white hover:bg-zinc-900'
-                    }`}
+                    onClick={() => {
+                      setActiveStudioView('results');
+                      setMobileView('preview');
+                    }}
+                    className="h-9 px-4 bb-pill-primary text-[13px] inline-flex items-center gap-1.5 cursor-pointer"
                   >
-                    <div className="flex items-center gap-1">
-                      <span className={`w-4 h-4 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
-                        active ? 'bg-teal-400 text-slate-950' : 'bg-zinc-800 text-zinc-400'
-                      }`}>
-                        {t.step}
-                      </span>
-                      <span className="text-[11px] font-bold truncate">{t.title}</span>
-                    </div>
-                    <p className="font-myanmar text-[9px] text-zinc-400 truncate mt-0.5 pl-5">{t.sub}</p>
+                    <Eye className="w-3.5 h-3.5" />
+                    <span>View Results</span>
                   </button>
-                );
-              })}
-            </div>
+                </div>
+              )}
 
             {/* STEP 1: 8 NICHE CATEGORIES + UPLOAD + DEMO SAMPLES */}
             {deckStep === 'asset' && (
-              <div className="space-y-4">
-                <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-white">1. Choose Seller Category (၈ မျိုး)</h2>
-                    <span className="text-[11px] text-teal-400 font-semibold">Fal.ai Flux.1 Dev</span>
+              <div className="space-y-5">
+                <div className="bb-card-bordered p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 className="text-[17px] font-bold text-[#101214]">1. Choose Seller Category (၈ မျိုး)</h2>
+                    <span className="px-2.5 py-0.5 rounded-[4px] bg-[#f0f1f2] text-[#505258] text-[12px] font-medium">
+                      Fal.ai Flux.1 Dev
+                    </span>
                   </div>
 
-                  <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3">
                     {[
                       { id: 'product', label: 'Cosmetics', desc: 'အလှကုန်', icon: Package },
                       { id: 'handheld', label: 'Hand-Held', desc: 'လက်ကိုင်', icon: Hand },
@@ -2037,16 +2012,16 @@ ${currentGoalObj.conversionTipMm}`;
                           key={m.id}
                           type="button"
                           onClick={() => setActiveTab(m.id as ShopCategory)}
-                          className={`p-2 sm:p-2.5 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                          className={`p-3.5 rounded-[8px] border text-left transition-colors cursor-pointer flex flex-col justify-between gap-2 ${
                             isActive
-                              ? 'bg-teal-500/15 border-teal-500 text-white ring-1 ring-teal-500/40 shadow-sm'
-                              : 'bg-zinc-900/60 border-zinc-800 hover:bg-zinc-800 text-zinc-400'
+                              ? 'bg-[#e9f2fe] border-[#1868db] text-[#101214]'
+                              : 'bg-white border-[#dddee1] hover:border-[#b7b9be] text-[#292a2e]'
                           }`}
                         >
-                          <Icon className={`w-3.5 h-3.5 sm:w-4 sm:h-4 mb-1 ${isActive ? 'text-teal-400' : 'text-zinc-500'}`} />
-                          <div>
-                            <p className={`text-[11px] sm:text-xs font-bold leading-tight truncate ${isActive ? 'text-white' : 'text-zinc-300'}`}>{m.label}</p>
-                            <p className="font-myanmar text-[9px] sm:text-[10px] text-zinc-500 truncate mt-0.5">{m.desc}</p>
+                          <Icon className={`w-4 h-4 ${isActive ? 'text-[#1868db]' : 'text-[#505258]'}`} />
+                          <div className="min-w-0">
+                            <p className={`text-[13px] font-semibold leading-snug truncate ${isActive ? 'text-[#1868db]' : 'text-[#101214]'}`}>{m.label}</p>
+                            <p className="font-myanmar text-[12px] text-[#505258] truncate mt-0.5 leading-snug">{m.desc}</p>
                           </div>
                         </button>
                       );
@@ -2054,13 +2029,13 @@ ${currentGoalObj.conversionTipMm}`;
                   </div>
                 </div>
 
-                <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-                  <div className="flex items-center justify-between">
-                    <h2 className="text-sm font-bold text-white">2. Upload Product Photo (ကုန်ပစ္စည်းပုံ တင်ပါ)</h2>
-                    <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-950/60 border border-teal-500/40 text-teal-300 text-[10px] font-bold">
-                      <Shield className="w-3 h-3 text-teal-400" />
+                <div className="bb-card-bordered p-5 sm:p-6 space-y-5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <h2 className="text-[17px] font-bold text-[#101214]">2. Upload Product Photo (ကုန်ပစ္စည်းပုံ တင်ပါ)</h2>
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[4px] bg-[#e9f2fe] text-[#1868db] text-[12px] font-semibold">
+                      <Shield className="w-3.5 h-3.5 text-[#1868db]" />
                       <span>100% Label Lock</span>
-                    </div>
+                    </span>
                   </div>
 
                   <input
@@ -2073,35 +2048,37 @@ ${currentGoalObj.conversionTipMm}`;
 
                   <div
                     onClick={() => fileInputRef.current?.click()}
-                    className="group border-2 border-dashed border-zinc-700/80 hover:border-teal-500 rounded-xl p-3.5 flex items-center gap-3.5 cursor-pointer bg-black/40 hover:bg-teal-950/10 transition-all"
+                    className="group border-2 border-dashed border-[#dfe1e6] hover:border-[#1868db] rounded-[8px] p-4 flex items-center gap-4 cursor-pointer bg-[#fafbfc] transition-colors"
                   >
                     {productPhoto ? (
                       <img
                         src={productPhoto}
                         alt="Uploaded Product"
-                        className="w-14 h-14 rounded-xl object-cover border-2 border-teal-500 shadow-md shrink-0"
+                        className="w-16 h-16 rounded-[8px] object-cover border border-[#dddee1] shrink-0"
                       />
                     ) : (
-                      <div className="w-14 h-14 rounded-xl bg-zinc-800/80 flex items-center justify-center text-zinc-400 group-hover:text-teal-400 shrink-0">
+                      <div className="w-16 h-16 rounded-[8px] bg-[#e9f2fe] flex items-center justify-center text-[#1868db] shrink-0">
                         <Upload className="w-5 h-5" />
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <p className="text-xs sm:text-sm font-bold text-white group-hover:text-teal-300 truncate">
-                        {productPhoto ? productPhotoName : 'Click to Upload Product Photo'}
+                      <p className="text-[14px] font-semibold text-[#101214] group-hover:text-[#1868db] truncate">
+                        {productPhoto ? productPhotoName : 'Click to upload product photo'}
                       </p>
-                      <p className="text-[11px] text-zinc-400 mt-0.5">
+                      <p className="text-[12px] text-[#505258] mt-0.5">
                         Phone camera photo or raw cutout works great
                       </p>
                     </div>
-                    <span className="px-2.5 py-1 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold shrink-0">
+                    <span className="px-3.5 py-2 rounded-[4px] bg-white border border-[#dddee1] group-hover:border-[#1868db] text-[#101214] text-[13px] font-medium shrink-0">
                       Upload
                     </span>
                   </div>
 
-                  <div>
-                    <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-2">Or Test Instantly With 8 Niche Demo Products:</p>
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="space-y-2.5">
+                    <p className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[#505258]">
+                      Or test with sample products
+                    </p>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
                       {DEMO_PRODUCTS.map(demo => {
                         const isSelected = productPhoto === demo.url;
                         return (
@@ -2117,20 +2094,22 @@ ${currentGoalObj.conversionTipMm}`;
                               setPosterOldPrice(demo.defaultOldPrice);
                               setGeneratedImages([]);
                             }}
-                            className={`flex items-center gap-2 p-1.5 rounded-xl border text-left transition-all cursor-pointer ${
+                            className={`flex items-center gap-2.5 p-2 rounded-[8px] border text-left transition-colors cursor-pointer ${
                               isSelected
-                                ? 'bg-teal-500/15 border-teal-500 text-white ring-1 ring-teal-500/40'
-                                : 'bg-zinc-900/60 border-zinc-800 hover:bg-zinc-800/80 text-zinc-300'
+                                ? 'bg-[#e9f2fe] border-[#1868db] text-[#101214]'
+                                : 'bg-white border-[#dddee1] hover:border-[#b7b9be] text-[#292a2e]'
                             }`}
                           >
                             <img
                               src={demo.url}
                               alt={demo.name}
-                              className="w-7 h-7 rounded-lg object-cover border border-zinc-700 shrink-0"
+                              className="w-9 h-9 rounded-[6px] object-cover border border-[#dddee1] shrink-0"
                             />
                             <div className="min-w-0">
-                              <p className="text-[10px] font-bold truncate leading-tight">{demo.type}</p>
-                              <p className="text-[9px] text-zinc-500 truncate leading-tight">{demo.name}</p>
+                              <p className={`text-[12px] font-semibold truncate leading-snug ${isSelected ? 'text-[#1868db]' : 'text-[#101214]'}`}>
+                                {demo.type}
+                              </p>
+                              <p className="text-[11px] text-[#505258] truncate leading-snug">{demo.name}</p>
                             </div>
                           </button>
                         );
@@ -2682,113 +2661,122 @@ ${currentGoalObj.conversionTipMm}`;
                 </div>
               </div>
             )}
+            </div>
 
-            {/* ALWAYS-VISIBLE UNIFIED CAMPAIGN GENERATE DOCK */}
-            <div className="bg-[#0f1118] border border-zinc-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-xl">
-              <div className="p-2.5 rounded-xl bg-black/40 border border-zinc-800/90 flex items-center justify-between text-[11px]">
-                <div className="flex items-center gap-2 min-w-0">
-                  <Target className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="font-myanmar text-zinc-300 truncate">
-                    ရည်ရွယ်ချက်: <strong className="text-amber-300">{currentGoalObj.labelMm}</strong>
+            {/* RIGHT COLUMN (4 cols sticky): ALWAYS-VISIBLE CAMPAIGN GENERATE DOCK */}
+            <aside className="lg:col-span-4 lg:sticky lg:top-[92px]">
+              <div className="bb-card-bordered p-5 sm:p-6 space-y-4">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[16px] font-bold text-[#101214]">Campaign summary</h3>
+                  <span className="px-2 py-0.5 rounded-[4px] bg-[#f0f1f2] text-[#505258] text-[11px] font-medium">
+                    Step {deckStep === 'asset' ? '1' : deckStep === 'intention' ? '2' : deckStep === 'stage' ? '3' : '4'} / 4
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setDeckStep('intention')}
-                  className="text-teal-400 hover:underline font-bold shrink-0 ml-2 cursor-pointer"
-                >
-                  ပြင်မည်
-                </button>
-              </div>
 
-              <div className="grid grid-cols-4 gap-1.5">
-                {[
-                  { id: '1:1', label: '1:1 Feed' },
-                  { id: '4:5', label: '4:5 FB Best' },
-                  { id: '9:16', label: '9:16 TikTok' },
-                  { id: '16:9', label: '16:9 Cover' },
-                ].map(r => (
+                <div className="p-3 rounded-[8px] bg-[#fafbfc] border border-[#dddee1] flex items-center justify-between gap-2 text-[12px]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Target className="w-4 h-4 text-[#1868db] shrink-0" />
+                    <span className="font-myanmar text-[#292a2e] truncate">
+                      {currentGoalObj.labelMm}
+                    </span>
+                  </div>
                   <button
-                    key={r.id}
                     type="button"
-                    onClick={() => setAspectRatio(r.id as any)}
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold border cursor-pointer transition-all ${
-                      aspectRatio === r.id
-                        ? 'bg-teal-500 text-slate-950 border-teal-400'
-                        : 'bg-zinc-900 text-zinc-400 border-zinc-800 hover:text-white'
-                    }`}
+                    onClick={() => setDeckStep('intention')}
+                    className="text-[#1868db] hover:underline font-semibold shrink-0 cursor-pointer"
                   >
-                    {r.label}
+                    ပြင်မည်
                   </button>
-                ))}
-              </div>
+                </div>
 
-              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1.5">
+                  <span className="text-[12px] font-semibold text-[#505258] block">Aspect ratio</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: '1:1', label: '1:1 Feed' },
+                      { id: '4:5', label: '4:5 FB Best' },
+                      { id: '9:16', label: '9:16 TikTok' },
+                      { id: '16:9', label: '16:9 Cover' },
+                    ].map(r => (
+                      <button
+                        key={r.id}
+                        type="button"
+                        onClick={() => setAspectRatio(r.id as any)}
+                        className={`py-2 px-2.5 rounded-[6px] text-[12px] font-semibold border cursor-pointer transition-colors ${
+                          aspectRatio === r.id
+                            ? 'bg-[#e9f2fe] text-[#1868db] border-[#1868db]'
+                            : 'bg-white text-[#292a2e] border-[#dddee1] hover:border-[#b7b9be]'
+                        }`}
+                      >
+                        {r.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <span className="text-[12px] font-semibold text-[#505258] block">Output package</span>
+                  <div className="grid grid-cols-1 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShootPackMode('single')}
+                      className={`p-3 rounded-[8px] border text-left cursor-pointer transition-colors ${
+                        shootPackMode === 'single'
+                          ? 'bg-[#e9f2fe] border-[#1868db] text-[#101214]'
+                          : 'bg-white border-[#dddee1] hover:border-[#b7b9be] text-[#292a2e]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className={`text-[13px] font-semibold ${shootPackMode === 'single' ? 'text-[#1868db]' : 'text-[#101214]'}`}>
+                          1 Photo + Ad Copy
+                        </span>
+                        <span className="text-[12px] font-bold text-[#1868db]">8 Cr</span>
+                      </div>
+                      <p className="text-[11px] text-[#505258] mt-0.5">HD Ad Photo + Copy + Boost Plan</p>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setShootPackMode('album4')}
+                      className={`p-3 rounded-[8px] border text-left cursor-pointer transition-colors ${
+                        shootPackMode === 'album4'
+                          ? 'bg-[#e9f2fe] border-[#1868db] text-[#101214]'
+                          : 'bg-white border-[#dddee1] hover:border-[#b7b9be] text-[#292a2e]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className={`text-[13px] font-semibold ${shootPackMode === 'album4' ? 'text-[#1868db]' : 'text-[#101214]'}`}>
+                          4-Angle Album + Copy
+                        </span>
+                        <span className="text-[12px] font-bold text-[#1868db]">24 Cr</span>
+                      </div>
+                      <p className="text-[11px] text-[#505258] mt-0.5">4 Angles + Copy + Boost Plan</p>
+                    </button>
+                  </div>
+                </div>
+
                 <button
                   type="button"
-                  onClick={() => setShootPackMode('single')}
-                  className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all ${
-                    shootPackMode === 'single'
-                      ? 'bg-teal-500/15 border-teal-500 text-white'
-                      : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-white'
-                  }`}
+                  onClick={handleGenerateShoot}
+                  disabled={isGenerating || !productPhoto}
+                  className="w-full h-12 px-4 bb-pill-primary text-[14px] font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">📸 1 Photo + Content</span>
-                    <span className="text-[10px] font-extrabold text-teal-400">8 Cr</span>
-                  </div>
-                  <p className="text-[10px] text-zinc-500 mt-0.5">2K Photo + Copy + Boost Plan</p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShootPackMode('album4')}
-                  className={`p-2.5 rounded-xl border text-left cursor-pointer transition-all relative ${
-                    shootPackMode === 'album4'
-                      ? 'bg-amber-500/15 border-amber-500 text-white ring-1 ring-amber-500/40'
-                      : 'bg-zinc-900/60 border-zinc-800 text-zinc-400 hover:text-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-amber-300">📦 4-Album + Content</span>
-                    <span className="text-[10px] font-extrabold text-amber-400">24 Cr</span>
-                  </div>
-                  <p className="text-[10px] text-zinc-400 mt-0.5">4 Angles + Copy + Boost Plan</p>
+                  {isGenerating ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin text-white" />
+                      <span className="font-myanmar text-white">{generationStep} ({generationProgress}%)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="w-4 h-4 text-white shrink-0" />
+                      <span className="font-myanmar text-white truncate">
+                        {shootPackMode === 'album4' ? 'Generate 4-Photo Campaign' : 'Generate Ad Campaign'}
+                      </span>
+                    </>
+                  )}
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={handleGenerateShoot}
-                disabled={isGenerating || !productPhoto}
-                className={`w-full py-3.5 px-4 rounded-xl font-bold text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2 transition-all cursor-pointer shadow-xl ${
-                  isGenerating || !productPhoto
-                    ? 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
-                    : shootPackMode === 'album4'
-                    ? 'bg-gradient-to-r from-amber-500 via-orange-500 to-amber-400 hover:from-amber-400 hover:to-orange-300 text-slate-950 shadow-amber-500/25 active:scale-[0.98]'
-                    : 'bg-gradient-to-r from-teal-500 via-emerald-500 to-teal-400 hover:from-teal-400 hover:to-emerald-300 text-slate-950 shadow-teal-500/25 active:scale-[0.98]'
-                }`}
-              >
-                {isGenerating ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin text-slate-950" />
-                    <span className="font-myanmar">{generationStep} ({generationProgress}%)</span>
-                  </>
-                ) : (
-                  <>
-                    <Zap className="w-4 h-4 fill-slate-950 shrink-0" />
-                    <span className="font-myanmar">
-                      {shootPackMode === 'album4'
-                        ? 'ပုံ (၄) ပုံ + Content + Boost Strategy တစ်ခါတည်းထုတ်မည်'
-                        : 'ပုံ + Content + Boost Strategy တစ်ခါတည်းထုတ်မည်'}
-                    </span>
-                    <span className="px-2 py-0.5 rounded-full bg-black/20 text-[10px] font-extrabold shrink-0">
-                      {shootPackMode === 'album4' ? '24 Cr' : '8 Cr'}
-                    </span>
-                  </>
-                )}
-              </button>
-            </div>
+            </aside>
           </div>
         ) : (
           /* ========================================================= */

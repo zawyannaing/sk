@@ -146,8 +146,8 @@ begin
   select coalesce(signup_bonus_credits, 250) into v_bonus from public.app_settings where id = 1;
   select count(*) into v_user_count from public.profiles;
 
-  -- First registered user or admin email automatically becomes Admin with 9999 credits
-  if v_user_count = 0 or new.email ilike 'admin@%' then
+  -- Only the very first registered user becomes initial Admin (no wildcard admin@% escalation)
+  if v_user_count = 0 then
     v_role := 'admin';
     v_bonus := 9999;
   end if;
@@ -206,6 +206,10 @@ declare
 begin
   if v_uid is null then
     raise exception 'Authentication required';
+  end if;
+
+  if p_cost is null or p_cost <= 0 or p_cost > 100000 then
+    raise exception 'Credit cost must be a positive integer';
   end if;
 
   select credits into v_current from public.profiles where id = v_uid for update;
@@ -315,7 +319,32 @@ create policy "Users can view own profile or admins view all"
 drop policy if exists "Users can update own profile or admins update all" on public.profiles;
 create policy "Users can update own profile or admins update all"
   on public.profiles for update
-  using (auth.uid() = id or public.is_admin());
+  using (auth.uid() = id or public.is_admin())
+  with check (auth.uid() = id or public.is_admin());
+
+-- Prevent non-admin users from escalating their own role, credits, or counters via direct UPDATE
+create or replace function public.protect_profile_sensitive_columns()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+begin
+  if auth.uid() is not null and not public.is_admin() then
+    if new.role is distinct from old.role
+       or new.credits is distinct from old.credits
+       or new.total_images_generated is distinct from old.total_images_generated
+       or new.total_prompts_generated is distinct from old.total_prompts_generated then
+      raise exception 'Forbidden: cannot modify role, credits, or usage counters directly';
+    end if;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists trg_protect_profile_sensitive_columns on public.profiles;
+create trigger trg_protect_profile_sensitive_columns
+  before update on public.profiles
+  for each row execute procedure public.protect_profile_sensitive_columns();
 
 -- Credit transactions policies
 drop policy if exists "Users view own transactions or admins view all" on public.credit_transactions;
@@ -495,7 +524,7 @@ create or replace function public.approve_topup(
 )
 returns jsonb
 language plpgsql
-security definer
+security definer set search_path = public
 as $$
 declare
   v_req record;
@@ -504,18 +533,22 @@ declare
   v_admin_id uuid;
 begin
   v_admin_id := auth.uid();
+  if v_admin_id is null or not public.is_admin() then
+    raise exception 'Only administrators can approve top-up requests';
+  end if;
 
-  -- Find the topup request
+  -- Lock the topup request row atomically to prevent double-approval races
   select * into v_req
   from public.topup_requests
-  where id::text = p_request_id::text;
+  where id::text = p_request_id::text
+  for update;
 
   if not found then
     return jsonb_build_object('success', false, 'error', 'Topup request not found');
   end if;
 
-  if v_req.status = 'approved' then
-    return jsonb_build_object('success', false, 'error', 'Request has already been approved');
+  if v_req.status <> 'pending' then
+    return jsonb_build_object('success', false, 'error', 'Request has already been reviewed (' || v_req.status || ')');
   end if;
 
   -- Determine credits from bundles or fallback
@@ -548,6 +581,10 @@ begin
   where id = v_req.user_id
   returning credits into v_new_balance;
 
+  if v_new_balance is null then
+    raise exception 'Target user profile not found';
+  end if;
+
   -- Log transaction in credit_transactions
   insert into public.credit_transactions (
     user_id,
@@ -573,8 +610,9 @@ begin
 end;
 $$;
 
+revoke execute on function public.approve_topup(text, text) from public;
+revoke execute on function public.approve_topup(text, text) from anon;
 grant execute on function public.approve_topup(text, text) to authenticated;
-grant execute on function public.approve_topup(text, text) to anon;
 
 -- ============================================================================
 -- 13. PROMO CODES & REDEMPTIONS
@@ -632,19 +670,30 @@ notify pgrst, 'reload schema';
 insert into storage.buckets (id, name, public)
 values
   ('website-photos', 'website-photos', true),
-  ('user-generations', 'user-generations', true),
-  ('payment-slips', 'payment-slips', true)
-on conflict (id) do nothing;
+  ('user-generations', 'user-generations', false),
+  ('payment-slips', 'payment-slips', false)
+on conflict (id) do update set public = excluded.public;
 
 drop policy if exists "Public view website-photos" on storage.objects;
 create policy "Public view website-photos"
   on storage.objects for select
-  using (bucket_id in ('website-photos', 'user-generations', 'payment-slips'));
+  using (bucket_id = 'website-photos');
+
+drop policy if exists "Owners and admins view private files" on storage.objects;
+create policy "Owners and admins view private files"
+  on storage.objects for select
+  using (
+    bucket_id in ('user-generations', 'payment-slips')
+    and (auth.uid() = owner or public.is_admin())
+  );
 
 drop policy if exists "Authenticated users upload payment-slips" on storage.objects;
 create policy "Authenticated users upload payment-slips"
   on storage.objects for insert
-  with check (bucket_id in ('user-generations', 'payment-slips'));
+  with check (
+    bucket_id in ('user-generations', 'payment-slips')
+    and auth.role() = 'authenticated'
+  );
 
 drop policy if exists "Authenticated users upload to user-generations" on storage.objects;
 create policy "Authenticated users upload to user-generations"
