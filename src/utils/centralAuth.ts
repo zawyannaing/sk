@@ -14,12 +14,29 @@ export interface CentralUser {
 const CHANGE_EVENT = 'showcare-central-auth-changed';
 
 /**
- * Automatically picks the matching localhost or *.localhost origin locally,
- * or uses VITE_CENTRAL_AUTH_URL in production (e.g. https://auth.yourdomain.com).
+ * Derives sibling studio subdomain URLs from the current browser hostname in production
+ * (e.g. `image.show-ai-studio.com` -> `auth.show-ai-studio.com`, `recap.show-ai-studio.com`).
+ */
+function inferDomainOrigin(subdomain: 'auth' | 'recap' | 'image'): string | null {
+  if (typeof window === 'undefined') return null;
+  const host = window.location.hostname.toLowerCase();
+  if (!host || host === 'localhost' || host === '127.0.0.1' || host.endsWith('.localhost') || /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    return null;
+  }
+  const proto = window.location.protocol === 'http:' ? 'http:' : 'https:';
+  const baseDomain = host.replace(/^(www|image|recap|auth)\./, '');
+  return `${proto}//${subdomain}.${baseDomain}`;
+}
+
+/**
+ * Picks build-time VITE_CENTRAL_AUTH_URL first, then auto-detects `https://auth.<domain>`
+ * in production, and falls back to `localhost:4000` only during local development.
  */
 export function getCentralAuthUrl(): string {
-  const envUrl = (import.meta as any)?.env?.VITE_CENTRAL_AUTH_URL;
+  const envUrl = import.meta.env.VITE_CENTRAL_AUTH_URL;
   if (envUrl && String(envUrl).trim()) return String(envUrl).trim().replace(/\/$/, '');
+  const inferred = inferDomainOrigin('auth');
+  if (inferred) return inferred;
   if (typeof window !== 'undefined' && window.location.hostname.endsWith('.localhost')) {
     return 'http://auth.localhost:4000';
   }
@@ -27,16 +44,29 @@ export function getCentralAuthUrl(): string {
 }
 
 export function getSuiteUrls() {
-  const env = (import.meta as any)?.env || {};
   const useSubdomainLocal =
     typeof window !== 'undefined' && window.location.hostname.endsWith('.localhost');
 
-  const rawAdminPath = String(env.VITE_ADMIN_PATH || '/admin').trim();
+  const envRecap = import.meta.env.VITE_RECAP_STUDIO_URL;
+  const envImage = import.meta.env.VITE_IMAGE_STUDIO_URL;
+  const envAdminPath = import.meta.env.VITE_ADMIN_PATH;
+
+  const rawAdminPath = String(envAdminPath || '/admin').trim();
   const adminPath = rawAdminPath.startsWith('/') ? rawAdminPath : `/${rawAdminPath}`;
 
+  const recapUrl =
+    (envRecap && String(envRecap).trim()) ||
+    inferDomainOrigin('recap') ||
+    (useSubdomainLocal ? 'http://recap.localhost:3000' : 'http://localhost:3000');
+
+  const imageUrl =
+    (envImage && String(envImage).trim()) ||
+    inferDomainOrigin('image') ||
+    (useSubdomainLocal ? 'http://image.localhost:3001' : 'http://localhost:3001');
+
   return {
-    recap: (env.VITE_RECAP_STUDIO_URL || (useSubdomainLocal ? 'http://recap.localhost:3000' : 'http://localhost:3000')).replace(/\/$/, ''),
-    image: (env.VITE_IMAGE_STUDIO_URL || (useSubdomainLocal ? 'http://image.localhost:3001' : 'http://localhost:3001')).replace(/\/$/, ''),
+    recap: recapUrl.replace(/\/$/, ''),
+    image: imageUrl.replace(/\/$/, ''),
     admin: `${getCentralAuthUrl()}${adminPath}`
   };
 }

@@ -1,5 +1,5 @@
 // SHOW AI Studio - Production Progressive Web App Service Worker
-const CACHE_NAME = 'show-ai-studio-v2.0';
+const CACHE_NAME = 'show-ai-studio-v2.1';
 
 const STATIC_SHELL_ASSETS = [
   '/',
