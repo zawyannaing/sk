@@ -190,7 +190,7 @@ export async function executeFalImageEnhancement(
   const editPrompt = inputPayload.prompt || 'photorealistic beauty enhancement portrait, 8k';
 
   if (openRouterKey && sourceImageUrl) {
-    const orModels = ['google/gemini-2.5-flash-image', 'bytedance-seed/seedream-5.0-pro'];
+    const orModels = ['google/gemini-3.1-flash-image', 'google/gemini-2.5-flash-image', 'google/gemini-3-pro-image'];
     for (const orModel of orModels) {
       try {
         const orRes = await fetch('https://openrouter.ai/api/v1/chat/completions', {

@@ -4826,6 +4826,13 @@ function extractImageUrlFromOpenRouter(choice: any): string | null {
   return null;
 }
 
+function mapResolutionToOpenRouterImageSize(resolutionTier?: string): "1K" | "2K" | "4K" {
+  const tier = String(resolutionTier || "2k").trim().toLowerCase();
+  if (tier === "1k") return "1K";
+  if (tier === "4k" || tier === "8k") return "4K";
+  return "2K";
+}
+
 async function generateWithOpenRouter(
   prompt: string,
   ar: string,
@@ -4836,7 +4843,8 @@ async function generateWithOpenRouter(
   referenceImagesWithRoles?: ImageWithRole[],
   apiKeyOverride?: string,
   explicitTime?: string | null,
-  explicitMood?: string | null
+  explicitMood?: string | null,
+  resolutionTier: string = "2k"
 ): Promise<string[] | null> {
   const key = apiKeyOverride || process.env.SEEDREAM_API_KEY || process.env.OPENROUTER_API_KEY;
   if (!key || key.trim() === "") return null;
@@ -4890,14 +4898,12 @@ async function generateWithOpenRouter(
   const genderPhysics = getGenderZonedPhysics(prompt, zonedPhysics);
   const effectiveGarmentPhysics = getEffectiveGarmentPhysics(prompt, genderPhysics.garmentPhysics);
 
-  console.log(`[OpenRouter Image] Generating ${count} image(s) using model: ${model} (References: ${refList.length}, Tagged roles: ${validRoleImages.length}, Lighting: ${timeSpec.label}, Mood/Weather: ${moodSpec.label})`);
+  const orImageSize = mapResolutionToOpenRouterImageSize(resolutionTier);
+  console.log(`[OpenRouter Image] Generating ${count} image(s) in parallel using model: ${model} (Size: ${orImageSize}, AR: ${ar}, References: ${refList.length}, Tagged roles: ${validRoleImages.length}, Lighting: ${timeSpec.label}, Mood/Weather: ${moodSpec.label})`);
   try {
-    const out: string[] = [];
-    const modalities = ["image"];
-
-    for (let i = 0; i < count; i++) {
-      let promptDirective = "";
-      if (
+    const modalities = ["image", "text"];
+    let promptDirective = "";
+    if (
         prompt.startsWith("Photorealistic") ||
         prompt.startsWith("Masterwork") ||
         prompt.startsWith("Professional editorial") ||
@@ -5013,42 +5019,108 @@ Use as visual contextual reference for the scene composition.`;
                 ]
               : promptDirective);
 
-      const res = await postOpenRouterWithFallback("https://openrouter.ai/api/v1/chat/completions", key, {
-        model,
-        modalities,
-        image_config: {
+    const settled = await Promise.all(
+      Array.from({ length: count }, async (_, i) => {
+        const res = await postOpenRouterWithFallback("https://openrouter.ai/api/v1/chat/completions", key, {
+          model,
+          modalities,
+          image_config: {
+            aspect_ratio: ar,
+            image_size: orImageSize,
+          },
           aspect_ratio: ar,
-        },
-        aspect_ratio: ar,
-        image_aspect_ratio: ar,
-        messages: [{ role: "user", content: userContent }],
-      }, 60000);
+          image_aspect_ratio: ar,
+          messages: [{ role: "user", content: userContent }],
+        }, 60000);
 
-      if (res.ok && res.data) {
-        const url = extractImageUrlFromOpenRouter(res.data.choices?.[0]);
-        if (url) {
-          out.push(url);
-          console.log(`[OpenRouter Image] Generated image ${i + 1}/${count} via ${model}`);
-        } else {
+        if (res.ok && res.data) {
+          const url = extractImageUrlFromOpenRouter(res.data.choices?.[0]);
+          if (url) {
+            if (DEBUG_LOGS) console.log(`[OpenRouter Image] Generated image ${i + 1}/${count} via ${model} (${orImageSize})`);
+            return { url, status: 200 };
+          }
           console.warn("[OpenRouter Image] No image in choices. Content:", res.data.choices?.[0]?.message?.content || "(none)");
+          return { url: null, status: 200 };
         }
-      } else {
         console.warn("[OpenRouter Image] OpenRouter returned status:", res.status, res.error);
-        if (res.status === 402) {
-          const balErr: any = new Error(
-            "OpenRouter account wallet balance is below $1.00 (required for image generation). Please top up at https://openrouter.ai/settings/credits"
-          );
-          balErr.status = 402;
-          throw balErr;
-        }
-      }
+        return { url: null, status: res.status };
+      })
+    );
+
+    if (settled.some(item => item.status === 402)) {
+      const balErr: any = new Error(
+        "OpenRouter account wallet balance is below $1.00 (required for image generation). Please top up at https://openrouter.ai/settings/credits"
+      );
+      balErr.status = 402;
+      throw balErr;
     }
+
+    const out = settled.map(item => item.url).filter((u): u is string => Boolean(u));
     if (out.length > 0) return out;
   } catch (err: any) {
     if (err?.status === 402) throw err;
     console.warn("[OpenRouter Image] OpenRouter image failed:", err?.message || err);
   }
   return null;
+}
+
+async function generateWithDirectGeminiMultimodal(
+  prompt: string,
+  ar: string,
+  count: number,
+  refUrls: string[]
+): Promise<string[] | null> {
+  const key = (process.env.GEMINI_API_KEY || "").trim();
+  if (!key) return null;
+
+  const validAr = ["1:1", "3:4", "4:3", "9:16", "16:9", "4:5", "5:4", "2:3", "3:2", "21:9"].includes(ar) ? ar : "4:5";
+  const imageParts = refUrls
+    .map(u => parseDataUrlToPart(u))
+    .filter((p): p is { inlineData: { mimeType: string; data: string } } => Boolean(p));
+
+  const parts: any[] = [
+    ...imageParts,
+    { text: `${prompt} Framing aspect ratio: ${validAr}.` }
+  ];
+
+  try {
+    const results = await Promise.all(
+      Array.from({ length: count }, async () => {
+        const r = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=${encodeURIComponent(key)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              contents: [{ role: "user", parts }],
+              generationConfig: {
+                responseModalities: ["IMAGE", "TEXT"],
+                imageConfig: { aspectRatio: validAr }
+              }
+            }),
+            signal: AbortSignal.timeout(60000)
+          }
+        );
+        const d: any = await r.json().catch(() => null);
+        if (!r.ok || !d) {
+          console.warn(`[gemini-2.5-flash-image direct] HTTP ${r.status}:`, d?.error?.message || "error");
+          return null;
+        }
+        const candParts = d?.candidates?.[0]?.content?.parts || [];
+        const imgPart = candParts.find((p: any) => p?.inlineData?.data);
+        if (imgPart?.inlineData?.data) {
+          const mime = imgPart.inlineData.mimeType || "image/png";
+          return `data:${mime};base64,${imgPart.inlineData.data}`;
+        }
+        return null;
+      })
+    );
+    const out = results.filter((u): u is string => Boolean(u));
+    return out.length > 0 ? out : null;
+  } catch (err: any) {
+    console.warn("[gemini-2.5-flash-image direct] notice:", err?.message || err);
+    return null;
+  }
 }
 
 async function generateByProvider(
@@ -5076,31 +5148,35 @@ async function generateByProvider(
   else if (resolutionTier === "8k") resSuffix = ", 8k ultra-detailed masterwork, museum-grade fine art sharpness, extreme textural realism";
   else if (resolutionTier === "2k") resSuffix = ", 2k high-resolution, sharp focus, natural skin micro-textures";
 
-  // ByteDance Seedream via OpenRouter
+  // ByteDance Seedream (uses dedicated Seedream key if set, otherwise routes cleanly via live OpenRouter Gemini 3.1 / 3 Pro without wasted 404 hops)
   if (def.provider === "openrouter-seedream-pro" || def.provider === "openrouter-seedream-4-5") {
-    const targetModel = def.provider === "openrouter-seedream-pro" ? "bytedance-seed/seedream-5.0-pro" : "bytedance-seed/seedream-4.5";
     const promptText = `${prompt}${resSuffix}, masterclass composition, hyper-detailed texture fidelity, authentic depth of field`;
-    let orImgs = await generateWithOpenRouter(promptText, ar, count, targetModel, referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    if (!orImgs || orImgs.length === 0) {
-      console.log(`[${def.name}] Falling back to Seedream 4.5...`);
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "bytedance-seed/seedream-4.5", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
+    const candidates = (process.env.SEEDREAM_API_KEY || "").trim()
+      ? [
+          def.provider === "openrouter-seedream-pro" ? "bytedance-seed/seedream-5.0-pro" : "bytedance-seed/seedream-4.5",
+          "google/gemini-3.1-flash-image",
+          "google/gemini-3-pro-image",
+          "google/gemini-2.5-flash-image"
+        ]
+      : [
+          "google/gemini-3.1-flash-image",
+          "google/gemini-3-pro-image",
+          "google/gemini-2.5-flash-image"
+        ];
+    for (const candidateModel of candidates) {
+      const orImgs = await generateWithOpenRouter(promptText, ar, count, candidateModel, referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood, resolutionTier);
+      if (orImgs && orImgs.length > 0) return { images: orImgs, provider: `${def.name} (${candidateModel})` };
     }
-    if (!orImgs || orImgs.length === 0) {
-      console.log(`[${def.name}] Falling back to Gemini 2.5 Flash Image...`);
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    }
-    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: `${def.name} (OpenRouter)` };
   }
 
-  // 1. OPENROUTER FLAGSHIP MODELS (Primary for OpenRouter API Key)
+  // 1. OPENROUTER FLAGSHIP MODELS (Live verified slugs + real image_config.image_size + parallel count)
   if (def.provider === "openrouter-gemini-2.5") {
     const promptText = `${prompt}${resSuffix}, photorealistic master shot, natural epidermal skin micro-texture, cinematic volumetric lighting, shot on 35mm prime lens`;
-    let orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    if (!orImgs || orImgs.length === 0) {
-      console.log("[Nano Banana 2] Gemini 2.5 flash image returned no image, falling back to Gemini 3 Pro...");
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-3-pro-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
+    const candidates = ["google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image", "google/gemini-3-pro-image"];
+    for (const candidateModel of candidates) {
+      const orImgs = await generateWithOpenRouter(promptText, ar, count, candidateModel, referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood, resolutionTier);
+      if (orImgs && orImgs.length > 0) return { images: orImgs, provider: `Nano Banana 2 (${candidateModel})` };
     }
-    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "Nano Banana 2 (OpenRouter Pro)" };
   }
 
   if (def.provider === "openrouter-gemini-pro") {
@@ -5108,22 +5184,20 @@ async function generateByProvider(
     const promptText = isIdentityLocked
       ? `${prompt}${resSuffix}`
       : `${prompt}${resSuffix}, photorealistic master shot, natural micro-textures, 85mm f/1.4 lens, shallow depth of field`;
-    let orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-3-pro-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    if (!orImgs || orImgs.length === 0) {
-      console.log("[Nano Banana Pro] Gemini 3 Pro returned no image, falling back to Gemini 2.5 flash image...");
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
+    const candidates = ["google/gemini-3-pro-image", "google/gemini-3-pro-image-preview", "google/gemini-3.1-flash-image", "google/gemini-2.5-flash-image"];
+    for (const candidateModel of candidates) {
+      const orImgs = await generateWithOpenRouter(promptText, ar, count, candidateModel, referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood, resolutionTier);
+      if (orImgs && orImgs.length > 0) return { images: orImgs, provider: `Nano Banana Pro (${candidateModel})` };
     }
-    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "Nano Banana Pro (OpenRouter Pro)" };
   }
 
   if (def.provider === "openrouter-gpt") {
-    const promptText = `${prompt}${resSuffix}, OpenAI DALL-E 3 HD masterwork composition, hyper-detailed, dramatic studio lighting`;
-    let orImgs = await generateWithOpenRouter(promptText, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
-    if (!orImgs || orImgs.length === 0) {
-      console.log("[GPT Image 2] Falling back to GPT-5-Image...");
-      orImgs = await generateWithOpenRouter(promptText, ar, count, "openai/gpt-5-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
+    const promptText = `${prompt}${resSuffix}, editorial masterwork composition, hyper-detailed, studio lighting`;
+    const candidates = ["openai/gpt-5.4-image-2", "google/gemini-3-pro-image", "google/gemini-2.5-flash-image"];
+    for (const candidateModel of candidates) {
+      const orImgs = await generateWithOpenRouter(promptText, ar, count, candidateModel, referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood, resolutionTier);
+      if (orImgs && orImgs.length > 0) return { images: orImgs, provider: `GPT Image 2 (${candidateModel})` };
     }
-    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "GPT Image 2 (OpenRouter)" };
   }
 
   // 2. POLLINATIONS FREE MODELS
@@ -5139,10 +5213,32 @@ async function generateByProvider(
     return { images: pollinationsImages(`${prompt}${resSuffix}`, ar, count, "turbo", resolutionTier), provider: "Turbo Fast (Free)" };
   }
 
-  // 3. DIRECT GOOGLE IMAGEN 3 / GEMINI API
-  if (def.provider === "gemini" || def.provider === "imagen") {
+  // 3a. DIRECT GOOGLE GEMINI 2.5 FLASH IMAGE (Supports multimodal reference images + parallel count)
+  if (def.provider === "gemini") {
+    const promptText = `${prompt}${resSuffix}, photorealistic studio quality, natural skin pores, cinematic volumetric lighting`;
+    const allRefs = Array.isArray(referenceImagesWithRoles) && referenceImagesWithRoles.length > 0
+      ? referenceImagesWithRoles.map(r => r.url)
+      : refList;
+    const directImgs = await generateWithDirectGeminiMultimodal(promptText, ar, count, allRefs);
+    if (directImgs && directImgs.length > 0) {
+      return { images: directImgs, provider: "Google Gemini 2.5 Flash Image (Direct)" };
+    }
+  }
+
+  // 3b. DIRECT GOOGLE IMAGEN 3 API (Text-to-image; automatically routes to Gemini 2.5 Flash Image if references are attached)
+  if (def.provider === "imagen") {
     const key = process.env.GEMINI_API_KEY;
     const promptText = `${prompt}${resSuffix}, 8k UHD resolution, fine art portraiture, natural skin pores, cinematic volumetric lighting, masterwork studio quality`;
+
+    if (hasRef) {
+      const allRefs = Array.isArray(referenceImagesWithRoles) && referenceImagesWithRoles.length > 0
+        ? referenceImagesWithRoles.map(r => r.url)
+        : refList;
+      const directImgs = await generateWithDirectGeminiMultimodal(promptText, ar, count, allRefs);
+      if (directImgs && directImgs.length > 0) {
+        return { images: directImgs, provider: "Google Gemini 2.5 Flash Image (Direct Ref)" };
+      }
+    }
 
     if (key && key.trim() !== "") {
       try {
@@ -5214,8 +5310,8 @@ async function generateByProvider(
         console.warn("[openai] OpenAI failed:", err?.message || err);
       }
     }
-    const orImgs = await generateWithOpenRouter(prompt, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList);
-    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "GPT Image 1 (OpenRouter Image)" };
+    const orImgs = await generateWithOpenRouter(prompt, ar, count, "openai/gpt-5.4-image-2", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood, resolutionTier);
+    if (orImgs && orImgs.length > 0) return { images: orImgs, provider: "GPT Image 1 (OpenRouter)" };
   }
 
   // 5. FAL.AI
@@ -5239,7 +5335,7 @@ async function generateByProvider(
   }
 
   // Final fallback to OpenRouter Pro before free Pollinations
-  const finalOr = await generateWithOpenRouter(prompt, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood);
+  const finalOr = await generateWithOpenRouter(prompt, ar, count, "google/gemini-2.5-flash-image", referenceImage, refList, referenceImagesWithRoles, undefined, explicitTime, explicitMood, resolutionTier);
   if (finalOr && finalOr.length > 0) return { images: finalOr, provider: `${def.name} (OpenRouter Pro)` };
 
   return { images: pollinationsImages(prompt, ar, count, "flux", resolutionTier), provider: `${def.name} (Free Fallback)` };
